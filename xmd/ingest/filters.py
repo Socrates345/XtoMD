@@ -6,6 +6,11 @@ and replies "R to @user:" (see adapters/twitterapi.py _title()). The
 settings in sources.yaml (`filters:`) apply to every source; a source's own
 `reposts:off`, `only:` and `hide:` (sources/x.md) add to them for its tweets.
 
+A source's `images:off` keeps its tweets as text: their pictures are left
+out, so the store, the digests and the brief never see them, and a tweet that
+was nothing but pictures is dropped. It acts before the repeats are looked
+for, so its pictures are never downloaded to be compared either.
+
 A poster's thread is one post: its first tweet. The tweets that continue it
 (`FeedItem.thread_root`) are always dropped, whatever `drop_replies` says,
 unless the first tweet is neither in this fetch nor stored: then the oldest of
@@ -23,11 +28,12 @@ import html
 import logging
 import re
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime, timezone
 from functools import lru_cache
 
 from ..core.config import Config, Source
-from ..core.models import FeedItem
+from ..core.models import URL, FeedItem
 
 log = logging.getLogger("xmd")
 
@@ -35,8 +41,9 @@ RETWEET_PREFIXES = ("RT by @", "RT @")
 REPLY_PREFIXES = ("R to @",)
 
 # why an item is filtered out, in the order the count names them
-THREADS, RETWEETS, REPLIES, HIDDEN, NOT_ONLY, DUPLICATES, REPEATS = (
-    "thread replies", "retweets", "replies", "hidden keywords", "outside only:", "duplicates", "repeats")
+THREADS, RETWEETS, REPLIES, HIDDEN, NOT_ONLY, PICTURES_ONLY, DUPLICATES, REPEATS = (
+    "thread replies", "retweets", "replies", "hidden keywords", "outside only:", "pictures only", "duplicates",
+    "repeats")
 
 _STATUS = re.compile(r"/status/(\d+)")
 # a link to X itself (a post's own photo, video or status link): different on every post, however alike the posts
@@ -114,7 +121,16 @@ def _drop_reason(item: FeedItem, config: Config, source: Source | None) -> str:
         return HIDDEN
     if source is not None and source.only and not _mentions(parts, source.only):
         return NOT_ONLY
+    if source is not None and not source.images and item.images and _wordless(item):
+        return PICTURES_ONLY
     return ""
+
+
+def _wordless(item: FeedItem) -> bool:
+    """Nothing left to read once its pictures are gone: no words of its own nor in the post it retweets, links
+    aside (a post of pictures alone may still hold a link to them)."""
+    own = item.own_comment or ("" if item.retweet_of_author else item.title)  # a retweet's title is its "RT @" line
+    return not URL.sub(" ", f"{own} {item.retweet_of_text}").strip()
 
 
 def _content(item: FeedItem) -> str:
@@ -193,13 +209,16 @@ def apply_filters(
     `earlier` gives the stored posts, to find the repeats among the new ones; `image_digest` a picture's
     fingerprint (see _repeats). None = nothing is stored / pictures are not compared."""
     sources = {s.name: s for s in config.sources}  # an item names its source by display name, as `priority_sources` does
-    dropped = dict.fromkeys((THREADS, RETWEETS, REPLIES, HIDDEN, NOT_ONLY, DUPLICATES, REPEATS), 0)
+    dropped = dict.fromkeys((THREADS, RETWEETS, REPLIES, HIDDEN, NOT_ONLY, PICTURES_ONLY, DUPLICATES, REPEATS), 0)
     threads = _thread_replies(items, known)
     passed = []
     for k, item in enumerate(items):
-        reason = THREADS if k in threads else _drop_reason(item, config, sources.get(item.source))
+        source = sources.get(item.source)
+        reason = THREADS if k in threads else _drop_reason(item, config, source)
         if reason:
             dropped[reason] += 1
+        elif source is not None and not source.images and item.images:
+            passed.append(replace(item, images=[]))  # `images:off`: the tweet as text
         else:
             passed.append(item)
     again = _repeats(passed, earlier() if earlier and passed else [], image_digest)

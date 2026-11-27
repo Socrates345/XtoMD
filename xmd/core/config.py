@@ -71,6 +71,7 @@ class Source:
     group: str = ""  # interest group from a `## header` in sources/x.md ("" = none)
     priority: bool = False  # `priority:high` in sources/x.md: sorts first within its section
     reposts: bool = True  # `reposts:off`, its own or its group's: its plain retweets are dropped at fetch
+    images: bool = True  # `images:off`, its own or its group's: its tweets are stored without their pictures
     only: tuple[str, ...] = ()  # `only: a, b`: of its tweets, just those with one of these keywords are kept
     hide: tuple[str, ...] = ()  # `hide: a, b`: its tweets with one of these keywords are dropped
     ads: bool = True  # `ads:off`, its own or its group's: the model reads its posts at brief time and hides the ads
@@ -112,6 +113,7 @@ _LEGACY_AIM_PREFIXES = ("focus:", "aim:")
 NAME = "name"  # a handle: the name shown instead of @handle
 PRIORITY = "priority"  # a handle: `high` = its tweets sort first and are shown in full
 REPOSTS = "reposts"  # a handle or a group: `off` = its plain retweets are dropped at fetch
+IMAGES = "images"  # a handle or a group: `off` = its tweets are kept as text, their pictures dropped at fetch
 ONLY = "only"  # a handle or a group: keep only the tweets with one of these keywords
 HIDE = "hide"  # a handle or a group: drop the tweets with one of these keywords
 ADS = "ads"  # a handle or a group: `off` = the brief hides its ads, found by the model (xmd/summary/ads.py)
@@ -123,12 +125,13 @@ LEVEL_WORDS = {"high": "high", "low": "low", "normal": "normal", "medium": "norm
 _VALUES: dict[str, dict] = {
     PRIORITY: {"high": True, "normal": False},
     REPOSTS: {"on": True, "off": False},
+    IMAGES: {"on": True, "off": False},
     ADS: {"on": True, "off": False},
     RECAP: {"on": True, "off": False},
     LEVEL: LEVEL_WORDS,
 }
-_HANDLE_VARIABLES = (NAME, PRIORITY, REPOSTS, ONLY, HIDE, ADS)
-_GROUP_VARIABLES = (LEVEL, RECAP, REPOSTS, ONLY, HIDE, ADS)
+_HANDLE_VARIABLES = (NAME, PRIORITY, REPOSTS, IMAGES, ONLY, HIDE, ADS)
+_GROUP_VARIABLES = (LEVEL, RECAP, REPOSTS, IMAGES, ONLY, HIDE, ADS)
 # how a list written before `variable:value` said the same things, with a bare word in a field: still read. These
 # are the old words, not the ones above: renaming a variable or a value leaves them alone
 _BARE_WORDS: dict[str, tuple] = {
@@ -210,6 +213,8 @@ def source_options(source: Source) -> list[str]:
     said = [f"{PRIORITY}:{word(PRIORITY, True)}"] if source.priority else []
     if not source.reposts:
         said.append(f"{REPOSTS}:{word(REPOSTS, False)}")
+    if not source.images:
+        said.append(f"{IMAGES}:{word(IMAGES, False)}")
     said += [f"{variable}:{', '.join(words)}" for variable, words in ((ONLY, source.only), (HIDE, source.hide)) if words]
     return said + ([f"{ADS}:{word(ADS, False)}"] if not source.ads else [])
 
@@ -228,11 +233,11 @@ def _read_md_list(path: Path) -> list[dict]:
       A recap group is always the lowest, so a level written on it (`## chat | recap:on | level:low`)
       is accepted and means nothing.
     - `priority:high` on a handle marks a high-priority source: its items sort first within
-      their section, ahead of non-priority sources. `reposts:off`, `only: a, b` and
-      `hide: a, b` are a source's filters (see Source, and ingest/filters.py); `ads:off` is one
-      the brief applies, with the model (summary/ads.py). On a header they are the group's:
-      `reposts` and `ads` hold for each of its handles that does not say otherwise, the
-      keywords are added to each handle's own.
+      their section, ahead of non-priority sources. `reposts:off`, `images:off`, `only: a, b`
+      and `hide: a, b` are a source's filters (see Source, and ingest/filters.py); `ads:off` is
+      one the brief applies, with the model (summary/ads.py). On a header they are the group's:
+      `reposts`, `images` and `ads` hold for each of its handles that does not say otherwise,
+      the keywords are added to each handle's own.
     - a list written before `variable:value` still loads: a bare `priority`, `rp_off`, `recap`,
       `high` or `low` in a field (see _BARE_WORDS), and the first field that is no variable at
       all is the display name. A legacy `focus:`/`aim:` line (from the old RSS4.0 format, back
@@ -268,6 +273,7 @@ def _read_md_list(path: Path) -> list[dict]:
         entries.append({
             "handle": handle, "name": said.get(NAME, ""), "group": group, "priority": said.get(PRIORITY, False),
             "reposts": said.get(REPOSTS, of_group.get(REPOSTS, True)), "ads": said.get(ADS, of_group.get(ADS, True)),
+            "images": said.get(IMAGES, of_group.get(IMAGES, True)),
             "only": of_group.get(ONLY, ()) + said.get(ONLY, ()), "hide": of_group.get(HIDE, ()) + said.get(HIDE, ()),
             "recap": of_group.get(RECAP, False), "level": of_group.get(LEVEL, "normal"),
         })
@@ -416,8 +422,8 @@ def load_config(path: str | Path = "sources.yaml") -> Config:
         sources.append(Source(
             name=_display_name(entry), type="twitterapi",
             handle=handle, platform="x", group=entry["group"],
-            priority=entry["priority"], reposts=entry["reposts"], only=entry["only"], hide=entry["hide"],
-            ads=entry["ads"],
+            priority=entry["priority"], reposts=entry["reposts"], images=entry["images"], only=entry["only"],
+            hide=entry["hide"], ads=entry["ads"],
         ))
     if not sources:
         raise ValueError(f"no sources found — add handles to {x_md}")

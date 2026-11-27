@@ -178,6 +178,39 @@ def test_reposts_off_drops_that_source_s_plain_retweets_and_nothing_else():
     assert [i.title for i in kept] == ["my take on this", "her own post", "RT @orig: reshared by someone else"]
 
 
+def test_images_off_keeps_that_source_s_tweets_as_text_and_drops_the_ones_of_pictures_alone(caplog):
+    picture = ["https://pbs.twimg.com/media/a.jpg"]
+    items = [
+        _from("carol", "breach at ACME https://t.co/aaa", images=picture),
+        _from("carol", "https://t.co/bbb", images=picture),  # pictures and their link, nothing to read
+        _from("carol", "RT @orig: a retweeted chart", retweet_of_author="orig", retweet_of_text="the chart's caption",
+              images=picture),
+        _from("carol", "words alone"),
+        _from("dave", "dave's chart", images=picture),
+    ]
+    with caplog.at_level("INFO", logger="xmd"):
+        kept = apply_filters(items, _following(images=False))
+    assert [(i.title, i.images) for i in kept] == [
+        ("breach at ACME https://t.co/aaa", []),
+        ("RT @orig: a retweeted chart", []),
+        ("words alone", []),
+        ("dave's chart", picture),  # another account's pictures stay
+    ]
+    assert items[0].images == picture  # the fetched item itself is left as it was
+    assert "filtered out 1 of 5 tweet(s): 1 pictures only" in caplog.text
+
+
+def test_images_off_never_downloads_that_source_s_pictures():
+    stored = [_post(1, "Chart of the day", [_url("a")], author="carol")]
+    items = [_post(2, "Chart of the day", [_url("b")], author="carol")]
+    digest, calls = _pictures(a="d1", b="d1")
+    apply_filters(items, _following(), earlier=lambda: stored, image_digest=digest)
+    assert calls  # with its pictures, the post is compared by them
+    calls.clear()
+    apply_filters(items, _following(images=False), earlier=lambda: stored, image_digest=digest)
+    assert calls == []
+
+
 def test_hide_drops_that_source_s_tweets_with_the_keyword():
     items = [_from("carol", "new airdrop live"), _from("carol", "market notes"), _from("dave", "airdrop season")]
     kept = apply_filters(items, _following(hide=("airdrop",)))

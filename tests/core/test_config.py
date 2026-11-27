@@ -186,8 +186,8 @@ def test_a_field_that_is_no_variable_is_warned_about_not_silently_ignored(tmp_pa
         cfg = load_config(_setup(tmp_path, x_md="carol | name:Carol | priorty:high\ndave | name:David | priority:high\n"))
     carol = cfg.sources[0]
     assert (carol.name, carol.priority) == ("Carol", False)
-    assert ("unknown option 'priorty:high' on @carol is ignored (use name:, priority:, reposts:, only:, hide:, ads:)"
-            in caplog.text)
+    assert ("unknown option 'priorty:high' on @carol is ignored"
+            " (use name:, priority:, reposts:, images:, only:, hide:, ads:)" in caplog.text)
     assert "dave" not in caplog.text  # and a correct line says nothing
 
 
@@ -211,6 +211,27 @@ def test_ads_off_on_a_group_holds_for_each_of_its_handles_unless_one_says_otherw
 
     assert read_ad_sources(tmp_path / "sources" / "x.md") == {"@alice", "@bob", "Dave Data"}  # the names posts carry
     assert source_options(cfg.sources[0]) == ["ads:off"]
+    assert source_options(cfg.sources[2]) == []
+
+
+def test_images_off_on_a_group_holds_for_each_of_its_handles_unless_one_says_otherwise(tmp_path, caplog):
+    x_md = (
+        "alice | images:off\n"
+        "## cyber | images:off\n"
+        "bob\n"
+        "carol | images:on\n"
+        "## news\n"
+        "dave\n"
+        "erin | images:none\n"
+    )
+    with caplog.at_level("WARNING", logger="xmd"):
+        cfg = load_config(_setup(tmp_path, x_md=x_md))
+    images = {s.handle: s.images for s in cfg.sources}
+    assert images == {"alice": False, "bob": False, "carol": True, "dave": True, "erin": True}
+    assert "unknown value 'none' for `images:` on @erin is ignored (use on, off)" in caplog.text
+    from xmd.core.config import source_options
+
+    assert source_options(cfg.sources[0]) == ["images:off"]
     assert source_options(cfg.sources[2]) == []
 
 

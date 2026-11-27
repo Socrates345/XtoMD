@@ -6,6 +6,8 @@
 //   name:Frank Wire   shown instead of @handle
 //   priority:high     its tweets sort first and are shown in full (default: normal)
 //   reposts:off       drops its plain reposts, one with its own comment is kept (default: on)
+//   images:off        keeps its tweets as text, without their pictures; one of pictures alone
+//                     is dropped (default: on)
 //   only:a, b         keeps only its tweets with one of these keywords
 //   hide:a, b         drops its tweets with one of these keywords
 //   ads:off           the brief hides its ads, found by the model (default: on)
@@ -14,6 +16,7 @@
 //   recap:on          a group only worth its overall picture, its image tweets still shown whole;
 //                     it ignores level (default: off)
 //   reposts:off       for every handle of the group that does not say reposts:on
+//   images:off        for every handle of the group that does not say images:on
 //   only:a, b         for every handle of the group, added to each handle's own
 //   hide:a, b         the same
 //   ads:off           for every handle of the group that does not say ads:on
