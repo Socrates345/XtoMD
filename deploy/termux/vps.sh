@@ -69,7 +69,11 @@ for brief in "$staging"/*; do
     else
         mv -n -- "$brief" "$dest/$name"
         echo "$name" >> "$record"
-        echo "  new: $name"
+        if [[ "$name" == *-readlater*.md ]]; then  # verify.sh adds its tasks to Read later.md
+            echo "  new: $name (for Read later: run verify-downloaded-briefs)"
+        else
+            echo "  new: $name"
+        fi
     fi
 done
 exit "$code"

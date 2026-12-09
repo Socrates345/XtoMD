@@ -45,16 +45,20 @@ export PYTHONUNBUFFERED=1  # progress line by line over SSH and in the journal, 
 digests="$(digests_dir)"
 mkdir -p "$digests"
 
-# one brief at a time: the timer and a run asked for from the phone must not share a fetch, a digest and its cursor
+# one brief at a time: the timer and a run asked for from the phone must not share a fetch, a digest and its cursor.
+# A few seconds of patience: the web UI holds the same lock for the instant it saves a subscriptions list, and the
+# timer's run must not be skipped for that (exit 75 counts as success, so a skipped brief would go unnoticed)
+lock_wait="${XMD_LOCK_WAIT:-10}"
+[[ "$lock_wait" =~ ^[0-9]{1,3}$ ]] || lock_wait=10
 exec 9> "$digests/.brief.lock"
-if ! flock -n 9; then
+if ! flock -w "$lock_wait" 9; then
     echo "a brief is already being made on this machine: try again in a few minutes" >&2
     exit 75
 fi
 
 shopt -s nullglob
-declare -A before=()  # the briefs already there: a brief never replaces another, so what is new is this run's
-for brief in "$digests"/*-brief*.md; do
+declare -A before=()  # the briefs (and Read later fragments) already there: a brief never replaces another, so
+for brief in "$digests"/*-brief*.md "$digests"/*-readlater*.md; do  # what is new is this run's
     before["$brief"]=1
 done
 
@@ -68,11 +72,15 @@ new=()  # the briefs this run wrote: none when there was nothing new, or the run
 for brief in "$digests"/*-brief*.md; do
     [[ -n "${before[$brief]:-}" ]] || new+=("$brief")
 done
+fragments=()  # the Read later fragments it wrote beside them (assemble_brief.py: only when a feed had news)
+for fragment in "$digests"/*-readlater*.md; do
+    [[ -n "${before[$fragment]:-}" ]] || fragments+=("$fragment")
+done
 
 # the phone on its own: put the brief where the Files app, or the vault, can see it
 if [[ -n "${XMD_BRIEF_DEST:-}" ]]; then
     mkdir -p "$XMD_BRIEF_DEST"
-    for brief in "${new[@]}"; do
+    for brief in "${new[@]}" "${fragments[@]}"; do
         cp "$brief" "$XMD_BRIEF_DEST/"
         echo "copied $(basename "$brief") to $XMD_BRIEF_DEST"
     done
@@ -88,6 +96,19 @@ notify() {  # notify TITLE TAG MESSAGE
         || echo "the notification could not be sent (XMD_NOTIFY_URL in .env)" >&2
 }
 names="$(printf '%s\n' "${new[@]##*/}")"
+# and how many feed posts, counts only: the block's heading says how many are new, a fragment has a task a line
+to_read=0
+for brief in "${new[@]}"; do
+    n="$(grep -m 1 -o -E '^## 📰 New to read — [0-9]+' -- "$brief" | grep -o -E '[0-9]+$' || true)"
+    to_read=$((to_read + ${n:-0}))
+done
+queued=0
+for fragment in "${fragments[@]}"; do
+    queued=$((queued + $(grep -c -E '^- \[ \] ' -- "$fragment" || true)))
+done
+if [[ "$to_read" -gt 0 ]]; then
+    names+=$'\n'"📰 $to_read new to read · $queued for Read later"
+fi
 if [[ ${#new[@]} -gt 0 && "$code" -eq 0 ]]; then
     notify "XtoMD: brief ready" newspaper "$names"
 elif [[ ${#new[@]} -gt 0 ]]; then  # chunks failed: their posts are one-liners under "Not summarized"

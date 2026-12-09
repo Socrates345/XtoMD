@@ -510,3 +510,16 @@ def test_a_post_with_max_pictures_shows_them_all():
 def test_picture_cost_matches_what_is_shown():
     assert picture_cost(MAX_PICTURES) == (MAX_PICTURES, MAX_PICTURES)
     assert picture_cost(MAX_PICTURES + 3) == (1, 0)
+
+
+def test_the_feeds_block_opens_the_brief_under_its_size_line_and_counts_for_nothing_in_it():
+    plain = _brief()
+    top = ["## 📰 New to read — 1", "", "- [A post](https://blog.example.org/a) — Example Blog"]
+    with_top = _brief(top=top)
+    assert with_top.stats == plain.stats  # the size line, --keep and every cut measure the X part alone
+    lines = with_top.markdown.splitlines()
+    assert lines[0].startswith("# Daily brief — ") and plain.markdown.startswith("# X brief — ")
+    assert lines[2] == plain.markdown.splitlines()[2]
+    assert lines[4:8] == top + [""]
+    assert with_top.markdown.replace("\n".join(top) + "\n\n", "").replace("Daily brief", "X brief") == plain.markdown
+    assert _brief(top=[]).markdown.replace("Daily brief", "X brief") == plain.markdown

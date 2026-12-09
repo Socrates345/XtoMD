@@ -53,7 +53,7 @@ class FakeEngine:
 
 
 def _world(tmp_path, x_md):
-    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources").mkdir(exist_ok=True)  # a test may have put rss.md there first
     (tmp_path / "sources" / "x.md").write_text(x_md, encoding="utf-8")
     config_path = tmp_path / "sources.yaml"
     config_path.write_text(f"x:\n  api_key: test-key\nstorage: {(tmp_path / 'xmd.db').as_posix()}\n"

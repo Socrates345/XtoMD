@@ -8,11 +8,15 @@ license = { file = "LICENSE" }
 dependencies = [
     "httpx>=0.27",
     "PyYAML>=6.0",
+    "feedparser>=6.0.14,<7",  # the feeds of sources/rss.md
+    "defusedxml>=0.7.1",  # OPML import: no DTD, no entity
     "tzdata; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+# `xmd serve`, the local settings page (the versions it was tested with)
+ui = ["starlette>=1.10", "uvicorn>=0.56", "jinja2>=3.1.6"]
 
 [project.scripts]
 xmd = "xmd.cli:main"
@@ -23,3 +27,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["xmd*"]
+
+[tool.setuptools.package-data]
+"xmd.web" = ["templates/*.html", "templates/*.css"]

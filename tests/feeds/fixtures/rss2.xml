@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <title>Example Blog</title>
+  <link>https://blog.example.org/</link>
+  <description>An example blog</description>
+  <item>
+    <title>Release 2.0</title>
+    <link>https://blog.example.org/release-2?utm_source=rss</link>
+    <guid isPermaLink="false">post-2</guid>
+    <pubDate>Wed, 09 Dec 2026 08:00:00 GMT</pubDate>
+    <description>&lt;p&gt;Faster sync, a &lt;b&gt;new&lt;/b&gt; plugin API&lt;script&gt;alert(1)&lt;/script&gt; and fewer bugs.&lt;/p&gt;</description>
+  </item>
+  <item>
+    <title>Release 1.0</title>
+    <link>https://blog.example.org/release-1</link>
+    <guid isPermaLink="false">post-1</guid>
+    <pubDate>Mon, 01 Jan 2024 08:00:00 GMT</pubDate>
+    <description>The first one.</description>
+  </item>
+</channel>
+</rss>

@@ -32,7 +32,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run from a checkout, installed or not
 
-import run_stats  # noqa: E402  (the script next to this one)
 from xmd.summary.chunk import (  # noqa: E402
     CHARS_PER_TOKEN, DEFAULT_COMPRESSION, DEFAULT_MAX_INPUT_TOKENS, estimate_tokens, make_chunks, parse_compression,
     parse_export, tier_shares,
@@ -50,6 +49,7 @@ from xmd.summary.engine import (  # noqa: E402
     EngineError, ModelChoiceError, choose_model, list_models, on_this_machine, parse_extra_body,
 )
 from xmd.summary.prompt import BRIEF_SCHEMA, DEFAULT_PROMPT, bounded_schema, load_prompt  # noqa: E402
+from xmd.summary.stats import report as run_report  # noqa: E402
 from xmd.summary.runner import (  # noqa: E402
     DEFAULT_TEMPERATURE, IMPLAUSIBLE_CHARS_PER_TOKEN, reply_budget, run_chunks, summarize, suspect_truncation, write_run,
 )
@@ -71,7 +71,7 @@ def warm_up(engine: Engine, retries: int = 1) -> Completion:
 
 
 def _sha(path: Path) -> str:
-    """sha256 with LF line endings, so Windows and Linux agree (as in scripts/freeze_export.py)."""
+    """sha256 with LF line endings, so Windows and Linux agree (as in extras/freeze_export.py)."""
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
@@ -286,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timeout", type=float, default=600, help="seconds per call")
     ap.add_argument("--stats", action="store_true",
                     help="print the full chunk plan, per-chunk progress, token counts, characters-per-token, "
-                         "and the run_stats.py table (off by default: run_stats.py itself is always there on demand)")
+                         "and the run_stats table (off by default: extras/run_stats.py prints it for any saved run)")
     args = ap.parse_args(argv)
 
     digests = Path(args.digests_dir)
@@ -432,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
               "window is probably too small and cut every large prompt alike. Raise the model's context length.")
     print(f"saved to {out}\n")
     if args.stats:
-        run_stats.report(out, with_summary=False)
+        run_report(out, with_summary=False)
     return 1 if total["failed"] else 0
 
 

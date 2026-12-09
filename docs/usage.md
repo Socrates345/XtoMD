@@ -6,9 +6,9 @@ The [README](../README.md) covers the install and the daily command. This page h
 
 ```bash
 . .\.venv\Scripts\Activate.ps1
-python scripts\run_headless.py --24h             # digests/<date>-<hour>-24h-brief.md, last 24 hours
-python scripts\run_headless.py --since-last-run  # or: only what's new since your last digest
-python scripts\run_headless.py --24h --keep 30   # short on time: 30% of the whole day (about the old 10 minutes)
+python extras\run_headless.py --24h             # digests/<date>-<hour>-24h-brief.md, last 24 hours
+python extras\run_headless.py --since-last-run  # or: only what's new since your last digest
+python extras\run_headless.py --24h --keep 30   # short on time: 30% of the whole day (about the old 10 minutes)
 ```
 
 `run_headless.py` starts LM Studio's server, loads the model, fetches, digests, summarizes and assembles the brief, then stops the server again — the GUI never needs to open. `--24h` is everything published in the last 24 hours; `--since-last-run` is only what was fetched since your previous digest, so it's short when that was recent. Either one moves the since-run cursor, once its brief is written (a run that stops before leaves its posts to the next `--since-last-run` brief); you choose the window every time, there's no default. `--keep PCT` keeps that share of the whole day (see [Brief size](#brief-size)); without it the brief is as long as the day was.
@@ -83,6 +83,14 @@ Run all commands from the repo root. `--config` and `--version` go before the su
 | `xmd digest` | `--full` | off | Also write the full digest, `<stamp>.md`. |
 | `xmd digest` | `--quick` | off | Also write the quick digest, `<stamp>-quick.md`. |
 | `xmd sources` | | | List the configured handles with their group. |
+| `xmd feeds list` | | | The feeds `sources/rss.md` lists, each with its last fetch (ok, unchanged, or failed and why). |
+| `xmd feeds fetch` | | | Fetch the feeds now. A brief fetches them itself: this is for checking a new list. |
+| `xmd feeds add ADDRESS` | `--name`, `--group`, `--yes` | asks before adding | Find the feed behind a site's address (or take `substack:NAME`, `youtube:UC...`, a feed URL), show its 3 latest titles, add it to `rss.md`. With no feed found, it says where most of the page's links go (`/Post/ (60)`). |
+| `xmd feeds add ADDRESS` | `--page PREFIX` | | The site has no feed: watch the page instead, its posts being its links under `PREFIX` ([Pages without a feed](#pages-without-a-feed)). |
+| `xmd feeds import-opml FILE` | `--write` | print only | The `rss.md` lines for another reader's export (Feedly, Inoreader...): folders become groups, feeds already listed are left out. |
+| `xmd serve` | `--port` | `8787` | The settings page on 127.0.0.1 (needs `pip install -e '.[ui]'`): see [The settings page](#the-settings-page). |
+
+None of `xmd feeds` and `xmd serve` needs the X key. `xmd feeds fetch`, and `add` or `import-opml --write` when they write, wait up to 5 seconds for a brief being made, then say to try again (exit 75): they never write to a list a brief is reading.
 
 `xmd fetch` keeps tweets in `xmd.db` (SQLite, deduped by tweet URL) for `KEEP_DAYS` days after fetching them (`xmd/core/store.py`): each fetch deletes the older ones and never stores a tweet posted before that, such as the newest tweet of an account quiet for longer. Each fetch also deletes the exports and runs (`digests/.export/`, `digests/.runs/`) last written more than `EXPORT_KEEP_DAYS` days ago (`xmd/cli.py`); digests and briefs are left alone. Its per-source lookback is sized to the time since your last fetch — narrower on a quick re-run, capped at 7 days after a longer break. A source that fails to fetch does not stop the others: after each pass `xmd fetch` lists the handles that failed, with the reason, so you can spot an account that changed its @.
 
@@ -114,13 +122,38 @@ Run all commands from the repo root. `--config` and `--version` go before the su
 - `level:high` or `level:low`: ×1.5 or ×0.5 of the usual share for the summaries. On a handle it is that account's own and wins over its group's (`level:normal` too, in a high or low group). A recap group ignores a level, its handles' too. Under `--keep`, image tweets get room by their group's level only.
 - A list written the old way still loads: `handle | Display Name | priority`, and `## group | recap` or `| high`.
 
+**`sources/rss.md`**: one feed per line, the same grammar as `x.md` with a feed where the handle would be (see [Feeds](#feeds)). A feed is its URL, or `substack:NAME` (`https://NAME.substack.com/feed`), or `youtube:UC...` (a channel's feed, by the 24-character id from its page). As a URL holds `//`, a comment starts only at the beginning of a line or after a space.
+
+| Variable | Goes on | Values | What it does |
+| --- | --- | --- | --- |
+| `name` | feed | any text | Credited instead of the feed's own title. |
+| `priority` | feed | `high`, `normal` (default) | `high`: its new posts come first in their group. |
+| `readlater` | feed, group | `on` (default), `off` | `off`: its new posts are listed in the brief but not added to Read later (a YouTube channel, say). |
+| `only` | feed, group | keywords | Keeps only the posts whose title or subtitle has one of them. |
+| `hide` | feed, group | keywords | Drops the posts whose title or subtitle has one of them. |
+| `page` | feed | a path, e.g. `page:/Post/` | The address is a web page with no feed: its links under that path are its posts ([Pages without a feed](#pages-without-a-feed)). |
+
 **`sources.yaml`**: your API keys and settings — see `sources.example.yaml`.
+
+## Feeds
+
+Substack newsletters, blogs, any RSS or Atom feed and YouTube channels, listed in `sources/rss.md`. Without that file nothing here runs and the brief is the X brief it always was.
+
+- **When.** `make_brief.py` fetches the feeds right after the tweets (not with `--no-fetch`). Nothing a feed does can stop the brief: a feed that fails is a line in the run's output and at the end of the block, and the X part goes on.
+- **What is new.** A post is announced once, in the first brief after it is fetched, and never again. On a feed's first fetch only what it published in the last 24 hours counts (`FIRST_FETCH_HOURS`, `xmd/feeds/store.py`), so subscribing to a blog does not bring its archive; a post first seen when it was already more than 7 days old is never announced (`STALE_DAYS`). A post its feed has dropped, and a feed taken out of `rss.md`, are forgotten after 90 days (`FORGET_DAYS`). The feeds' memory is `feeds.db`, next to `xmd.db`.
+- **In the brief.** `## 📰 New to read — N` opens it, under the size line: one line per post, its title linked, the feed's name and the first 20 words of its subtitle, by group in `rss.md`'s order, `priority:high` feeds first. A feed shows 10 posts at most (`PER_FEED`, `xmd/feeds/announce.py`) and the block 100 (`IN_BLOCK`); the rest are counted (`… and 4 more from X (in Read later)`). The block is written by no model, takes no part in the size line or in `--keep`, and the brief is then titled `Daily brief`. A feed that failed, or that says it moved (HTTP 301), is named at its end. A title holding one of the vault gate's patterns is withheld, never rewritten.
+- **Read later.** Beside the brief, `<stamp>-readlater.md` (the brief's name, `-brief` turned to `-readlater`) holds a task per new post of a feed that is not `readlater:off`, 300 at most (`IN_FRAGMENT`): `- [ ] [Title](link) — Feed · 2026-12-09`. On the phone, the vault gate adds those tasks to `Read later.md` ([docs/remote.md](remote.md#into-the-vault)); [readlater](../readlater/README.md) summarizes them on request.
+- **Only once marked shown.** The posts are marked as said only after the brief, and its fragment, are written: a run that stops before leaves them to the next brief. `assemble_brief.py --no-feeds` leaves the feeds out of one brief, and what they have new waits for the next.
+- **How it asks.** Each feed straight from its site (no RSSHub or other service in between), as `XtoMD-feeds/<version>`, with the ETag and Last-Modified of the last answer, so an unchanged feed costs its site almost nothing. 4 sites at a time, one request at a time per site, 2 minutes for the whole fetch (`RUN_SECONDS`, `xmd/feeds/fetch.py`), 5 MB at most per feed. A failing feed is asked again after 1, 2, 4... hours, at most a week apart, and a `Retry-After` is honoured.
+- **Pages without a feed.** <a id="pages-without-a-feed"></a>For a site with none, `https://site.example/ | page:/Post/` watches the page itself: each link to the same site whose path starts with `/Post/` is a post, titled by the link's text. A link the page did not show before is a new post; on the first fetch every link counts as already there, so the site's archive is not announced. Such a post has no date and no subtitle. It works on a page that lists its posts as plain links (most hand-made blogs); a page built by JavaScript shows none. `xmd feeds add https://site.example/` suggests the prefix when it finds no feed.
+- **What it refuses.** An address that is not http(s), or a host that resolves to a private, loopback or link-local address (checked again at each redirect, and the connection pinned to the address checked); a feed declaring XML entities; a body that is not a feed. The fetch reads no proxy setting from the environment.
 
 ## The brief
 
 **What you get**, in `digests/<date>-<hour>-<window>-brief.md` (the date and hour the brief was written, on the `timezone:` clock in `sources.yaml`, Europe/Paris by default; `-keep30` before `-brief` when cut to a share of the day; `-2`, `-3`... after it rather than replace an earlier brief of the same name):
 
 - A header: date, its size (`~900 lines · 231 pictures`; cut to a share of the day, what was cut), a link to the full digest if `--full` wrote one.
+- **📰 New to read**, when `sources/rss.md` lists feeds and one of them has news: see [Feeds](#feeds).
 - **★ Priority**: every priority tweet, in full (one line each when a small `--keep` needs it). A post that several of them retweeted or quoted comes first, shown once, with their comments listed under it (the quick digest does the same).
 - **Trending**: stories two or more sources posted.
 - One section per group, most important first (`high`, normal, `low`, recap last). Each opens with **In short** (written by the model) and **Louder than usual** (names posted far above their normal volume over the last 14 days, counted not guessed), then the group's image tweets whole (a post with more than 4 pictures shows none: `🖼 7 pictures: Post Link` instead, `MAX_PICTURES` in `xmd/summary/brief.py`; the same goes for priority tweets), summary bullets linking to the posts they cite (🔥 marks a repeated story), and retweet themes.
@@ -199,9 +232,9 @@ Every script also takes `--help` for its full flag list. Flags several scripts s
 - `--extra-body JSON` (default `$XMD_LLM_EXTRA_BODY`; `make_brief.py`, `run_system.py`, `smoke_engine.py`): a JSON object of fields added to every request as they are, for what one provider wants and no other, such as a hosted model's own switch for thinking ([remote.md](remote.md) has Venice's). The run remembers it, so `assemble_brief.py` sends the same.
 - `--digests-dir DIR` (default `digests`) / `--config PATH` (default `sources.yaml`).
 
-### `run_headless.py` — recommended for daily use
+### `extras/run_headless.py` — the laptop's daily command, with LM Studio
 
-Drives LM Studio's own `lms` CLI (server start/stop, model load/unload) around `make_brief.py`, so the GUI never opens. Only stops what it started; teardown runs even on failure or Ctrl+C.
+Kept in `extras/` (optional tools, not on the VPS path). Drives LM Studio's own `lms` CLI (server start/stop, model load/unload) around `make_brief.py`, so the GUI never opens. Only stops what it started; teardown runs even on failure or Ctrl+C.
 
 | Flag | Default | What it does |
 | --- | --- | --- |
@@ -254,21 +287,39 @@ Checks a run's summaries and writes `digests/<date>-<hour>-<window>-brief.md`. A
 
 ### Stats and model evaluation
 
+`run_stats.py` and `freeze_export.py` live in `extras/` with `check_ai_spammers.py`: kept, not on the daily path ([extras/README.md](../extras/README.md)).
+
 - **`run_stats.py`** — per-chunk counts for a run: items, cited numbers that are real, coverage, repeats. Numbers only, safe to paste. `--run LABEL`, `--show-unsupported` (also lists items with a figure no cited post contains — prints tweet text, for your eyes only).
 - **`smoke_engine.py`** — checks a model with synthetic posts only: does it answer, does it honour a JSON schema and the item bounds a real chunk sends, how long does one full chunk take. `--list` (print the server's models and exit), `--model NAME`. To try another model: `--list`, then `--model NAME`, then `run_system.py --model NAME --dry-run --only regular-01`.
 - **`freeze_export.py`** — rebuilds a fixed past window from the database, for reproducible comparisons; not part of the daily workflow. `--from TIME --to TIME` (required, UTC), `--fetched-by TIME`.
+
+## The settings page
+
+`xmd serve` (after `pip install -e '.[ui]'`) serves one page on `127.0.0.1:8787` and prints a one-time link to open it, `XMD-UI-LOGIN http://127.0.0.1:8787/login?token=...`. The page shows:
+
+- **Next brief:** when the systemd timer runs next (`systemctl show xmd-brief.timer`), whether a brief is being made, the newest brief and its size line; **Run now** (`deploy/brief.sh 24h` or `since`, in the background); and, for a time you type, the root one-liner that moves the timer (the page never gets root).
+- **X:** the last fetch and what it could not do, and who you follow: add a handle to a group, or remove one.
+- **Feeds:** each feed's last fetch, failure or move; subscribe by a site's address (the feed behind it is found as `xmd feeds add` does), remove, **Fetch feeds now**.
+- **Keys:** whether each key is set in `.env` or the environment, never what it is. Keys are edited in `.env` only.
+
+An edit adds or removes one line of `x.md` or `rss.md` and leaves every other byte as it was (comments, order, line ends); options such as `priority:high` stay a matter for the file itself. It is refused if the list changed since the page was loaded, and while a brief is being made; the list before it is copied to `sources/.backup/` (the last 30 kept).
+
+It answers only on 127.0.0.1, only for the Host `127.0.0.1:8787` or `localhost:8787`, only after the one-time link (valid once, for 10 minutes), and takes a form only from its own page with its session's token. It runs no JavaScript at all (its Content-Security-Policy allows none) and loads nothing from elsewhere. It stops when its input closes (the SSH session ended), after 30 minutes unused, or after 4 hours (`xmd/web/serve.py`). From the phone: the `open-settings-ui` button ([docs/remote-setup.md](remote-setup.md)).
 
 ## Troubleshooting
 
 | You see | Cause and fix |
 | --- | --- |
-| `warm-up failed ... spent its tokens thinking`, or empty replies | Turn off thinking ([LM Studio setup](../README.md#lm-studio-setup), step 2), then reload the model. |
+| `warm-up failed ... spent its tokens thinking`, or empty replies | Turn off thinking ([LM Studio setup](../README.md#lm-studio-setup)), then reload the model. |
 | `WARNING ... context window is probably too small` | Raise the context length to 8192 or more in the model's load settings. |
 | `cannot reach the server` | The server isn't running: `run_headless.py` stops it when it's done, and the other scripts never start it. Start it in LM Studio (Developer tab) or with `lms server start --port 1234 --bind 127.0.0.1` then `lms load qwen/qwen3.5-9b --context-length 8192` (see [Manual, step by step](#manual-step-by-step)), or pass `--base-url` if it runs elsewhere. |
 | `lms (LM Studio's CLI) is not on PATH` (`run_headless.py`) | Run the LM Studio desktop app at least once, or pass `--lms-path`. |
 | `section summary ...: skipped` | The server was down at assemble time: start it and run `assemble_brief.py` again; cached answers aren't asked twice. |
 | chunks FAILED "too thin" or "hit the token cap" | The model can't follow the format: try another model; look at `run_stats.py`. |
 | `no export in digests/.export` | Run `xmd digest` first. |
+| `feeds: ... 1 failed`, or `*Feeds not fetched: ...*` at the end of the block | `xmd feeds list` says why. `HTTP 403` from a VPS: some sites turn away data-center addresses; `not a feed`: the address is a page, `xmd feeds add` finds its feed. A feed that `moved` names its new address: put it in `rss.md`. |
+| `a brief is being made: try again in a few minutes` | `xmd feeds` and the settings page never write while a brief runs: wait for it to end. |
+| `the UI is already open in another session` | Port 8787 is taken, by another `xmd serve` most likely: close that session first. |
 | `unknown option 'hgih' on group ...` (or `on @handle`), `unknown value ...` | A typo in `sources/x.md`: the message lists what that line can take. Not caught: a mistyped variable right after the handle on a line with no `name:`, which is read as the display name, the old way (`xmd sources` shows it). |
 
 ## Layout and development
@@ -279,18 +330,21 @@ xmd/        the tool. cli.py: the `xmd` command.
   ingest/     fetcher, filters, and adapters/: the X APIs.
   digest/     render, trending, export: the digests.
   summary/    the model side: chunk, prompt, engine, runner; verify, topics, sections, brief.
+  feeds/      the feeds of sources/rss.md: config, net (the address guard), fetch, parse, store (feeds.db), announce, discover, opml, cli.
+  web/        `xmd serve`, the settings page: app, security, status, sources_edit, serve, templates/.
 prompts/    brief.md (chunk prompt), section.md (section-summary prompt), detect.md and translate.md (languages)
-scripts/    the seven scripts above
+scripts/    the daily pipeline: make_brief.py, run_system.py, assemble_brief.py, smoke_engine.py
+extras/     optional tools, kept but ready to drop: run_headless.py (LM Studio), run_stats.py, freeze_export.py, check_ai_spammers.py
 deploy/     running without the laptop: brief.sh (the entry point), env.example, vps/ (timer, SSH entry), termux/ (phone: buttons, its own env.example)
 docs/       usage.md: this page. digest-summary.md: the brief's changelog, design and next optimization routes. remote.md and remote-setup.md: the VPS and the phone
 tests/      pytest, in the same folders as xmd/ (test_cli.py at the top)
 ```
 
-A package may import from those above it in that list and never from below: `core` imports nothing, `ingest` and `digest` import `core`, `summary` imports `digest` and `core`, `cli.py` imports all.
+A package may import from those above it in that list and never from below: `core` imports nothing, `ingest` and `digest` import `core`, `summary` imports `digest` and `core`, `feeds` imports `core`, `digest` and `ingest`'s keyword filter, `web` imports `feeds` and the rest, `cli.py` imports all.
 
 Another source is an adapter module with `fetch(source, api_key, max_items, **kwargs) -> list[FeedItem]`. `xmd/ingest/fetcher.py` picks the X backend from `config.x_backend` (`x.backend` in `sources.yaml`); `Source.type` is a fixed `"twitterapi"` that nothing reads yet, so a new platform means a new branch in `fetch_all` there.
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev,ui]"
 python -m pytest
 ```

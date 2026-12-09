@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
@@ -122,6 +123,9 @@ HIDE = "hide"  # a handle or a group: drop the tweets with one of these keywords
 ADS = "ads"  # a handle or a group: `off` = the brief hides its ads, found by the model (xmd/summary/ads.py)
 LEVEL = "level"  # a group or a handle: how much of it the brief keeps (a handle's wins over its group's)
 RECAP = "recap"  # a group: `on` = only worth its overall picture
+READLATER = "readlater"  # a feed or a group in sources/rss.md: `off` = announced in the brief, not added to Read later
+PAGE = "page"  # a line of sources/rss.md: a web page watched as a feed, its posts the links whose path starts with this
+_PAGE_PREFIX = re.compile(r"/[^\s?#\"'<>|]{0,199}")
 # what a group header may say about its importance; "normal" (also written medium or regular) is the default
 LEVEL_WORDS = {"high": "high", "low": "low", "normal": "normal", "medium": "normal", "regular": "normal"}
 # the words each variable's value takes -> what the rest of the code is given
@@ -131,6 +135,7 @@ _VALUES: dict[str, dict] = {
     IMAGES: {"on": True, "off": False},
     ADS: {"on": True, "off": False},
     RECAP: {"on": True, "off": False},
+    READLATER: {"on": True, "off": False},
     LEVEL: LEVEL_WORDS,
 }
 _HANDLE_VARIABLES = (NAME, PRIORITY, REPOSTS, IMAGES, ONLY, HIDE, ADS, LEVEL)
@@ -170,10 +175,12 @@ def _uncomment(text: str) -> str:
     return text
 
 
-def _read_fields(fields: list[str], variables: tuple[str, ...], where: str) -> dict:
+def _read_fields(fields: list[str], variables: tuple[str, ...], where: str, label: str = "sources/x.md",
+                 legacy_name: bool = True) -> dict:
     """{variable: value} of the `|` fields after a handle or a group's name, for the `variables` that line may
     set; one it does not set is not in the result. A variable written twice keeps its first value, keywords add
-    up. `where` names the line in a warning."""
+    up. `where` names the line in a warning, `label` the list it is in. `legacy_name`: the first field that is no
+    variable is the display name, as lists written before `name:` said it (x.md only)."""
     found: dict = {}
     other: list[str] = []  # the fields that are no `variable:value`
     for field in (f.strip() for f in fields):
@@ -188,9 +195,15 @@ def _read_fields(fields: list[str], variables: tuple[str, ...], where: str) -> d
         elif key in (ONLY, HIDE):
             words = tuple(w for w in (p.strip().strip(_QUOTES).strip() for p in _split(value, ",")) if w)
             if not words:  # `only:` with nothing after it must not mean "keep nothing"
-                log.warning("sources/x.md: `%s:` on %s names no keyword and is ignored (a keyword holding a #, a // or"
-                            " a comma goes in double quotes)", key, where)
+                log.warning("%s: `%s:` on %s names no keyword and is ignored (a keyword holding a #, a // or"
+                            " a comma goes in double quotes)", label, key, where)
             found[key] = found.get(key, ()) + words
+        elif key == PAGE:
+            if _PAGE_PREFIX.fullmatch(value):
+                found.setdefault(key, value)
+            else:
+                log.warning("%s: `page:` on %s must be the path the posts' links start with, such as /blog/: ignored",
+                            label, where)
         elif key == NAME:
             if len(value) > 1 and value[0] in _QUOTES and value[-1] in _QUOTES:  # quoted, a name may hold a # or a |
                 value = value[1:-1].strip()
@@ -198,13 +211,13 @@ def _read_fields(fields: list[str], variables: tuple[str, ...], where: str) -> d
         elif value.lower() in _VALUES[key]:
             found.setdefault(key, _VALUES[key][value.lower()])
         else:  # `priority:hgih` must not silently mean normal
-            log.warning("sources/x.md: unknown value %r for `%s:` on %s is ignored (use %s)",
-                        value, key, where, ", ".join(_VALUES[key]))
-    if NAME in variables and NAME not in found and other:
+            log.warning("%s: unknown value %r for `%s:` on %s is ignored (use %s)",
+                        label, value, key, where, ", ".join(_VALUES[key]))
+    if legacy_name and NAME in variables and NAME not in found and other:
         found[NAME] = other.pop(0)  # a list written before `name:`: the first field that is no variable is the name
     for field in other:  # a typo like "hgih" must not silently do nothing
-        log.warning("sources/x.md: unknown option %r on %s is ignored (use %s)",
-                    field, where, ", ".join(f"{v}:" for v in variables))
+        log.warning("%s: unknown option %r on %s is ignored (use %s)",
+                    label, field, where, ", ".join(f"{v}:" for v in variables))
     return found
 
 
@@ -390,6 +403,14 @@ def read_digest_dir(path: str | Path = "sources.yaml") -> Path:
     read, so without the api key or the follow list load_config insists on. A missing file means the default."""
     path = Path(path)
     return _path_setting(_read_yaml(path) if path.exists() else {}, "digest_dir", DEFAULT_DIGEST_DIR, path)
+
+
+def read_sources_dir(path: str | Path = "sources.yaml") -> Path:
+    """`sources_dir:` from a sources.yaml, next to which it is read (the folder of x.md and rss.md), and nothing
+    else: the feeds and the web UI need it without the api key load_config insists on. A missing file means the
+    default."""
+    path = Path(path)
+    return path.parent / _path_setting(_read_yaml(path) if path.exists() else {}, "sources_dir", "sources", path)
 
 
 def read_storage(path: str | Path = "sources.yaml") -> Path:

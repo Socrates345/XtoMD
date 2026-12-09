@@ -46,6 +46,16 @@ class World:
         monkeypatch.setattr(make_brief.run_system, "main", self._run_system)
         monkeypatch.setattr(make_brief.assemble_brief, "main", self._assemble)
         monkeypatch.setattr(make_brief, "POLL_SECONDS", 0)
+        self.feeds_listed = False  # no sources/rss.md, unless a test lists feeds
+        self.feeds_error: Exception | None = None
+        monkeypatch.setattr(make_brief, "feeds", SimpleNamespace(listed=lambda path: self.feeds_listed,
+                                                                 update=self._feeds_update))
+
+    def _feeds_update(self, path):
+        self.calls.append(("feeds", path))
+        if self.feeds_error:
+            raise self.feeds_error
+        return SimpleNamespace(line=lambda: "feeds: 2 listed, 2 asked (1 unchanged), 3 new post(s)", failed=[])
 
     def _list_models(self, base_url, api_key):
         if self.down_polls:
@@ -407,3 +417,25 @@ def test_without_a_share_kept_the_size_is_left_to_run_system(monkeypatch, tmp_pa
     make_brief.main(["--24h"])
 
     assert "--keep" not in world.call("run_system")[1] and "--compression" not in world.call("run_system")[1]
+
+
+def test_the_feeds_are_fetched_right_after_the_tweets_when_rss_md_lists_any(monkeypatch, tmp_path, capsys):
+    world = World(monkeypatch, tmp_path)
+    world.feeds_listed = True
+
+    assert make_brief.main(["--24h"]) == 0
+    assert world.steps == ["warm-up", "fetch", "feeds", "digest", "run_system", "assemble"]
+    assert "3 new post(s)" in capsys.readouterr().out
+    world.calls.clear()
+    assert make_brief.main(["--24h", "--no-fetch"]) == 0
+    assert "feeds" not in world.steps
+
+
+def test_feeds_that_fail_altogether_never_stop_the_brief(monkeypatch, tmp_path, capsys):
+    world = World(monkeypatch, tmp_path)
+    world.feeds_listed = True
+    world.feeds_error = RuntimeError("database is locked")
+
+    assert make_brief.main(["--24h"]) == 0
+    assert world.steps == ["warm-up", "fetch", "feeds", "digest", "run_system", "assemble"]
+    assert "feeds: not fetched (RuntimeError: database is locked)" in capsys.readouterr().out

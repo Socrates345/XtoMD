@@ -27,7 +27,9 @@ PYTHON = """#!/usr/bin/env bash
 if [[ "$1" == -c ]]; then echo digests; exit 0; fi
 printf '%s\\n' "$*" >> calls.log
 printf '%s\\n' "${XMD_LLM_EXTRA_BODY:-}" > extra-body.log
-[[ -f no-brief ]] || echo "the brief" > digests/2026-10-06-5pm-24h-brief.md
+[[ -f no-brief ]] || cp brief-text digests/2026-10-06-5pm-24h-brief.md 2> /dev/null \
+    || echo "the brief" > digests/2026-10-06-5pm-24h-brief.md
+[[ -f no-brief || ! -f fragment-text ]] || cp fragment-text digests/2026-10-06-5pm-24h-readlater.md
 exit "$(cat exit-code 2> /dev/null || echo 0)"
 """
 
@@ -125,10 +127,20 @@ def test_a_brief_with_failed_chunks_is_still_copied_and_the_exit_code_says_so(re
 def test_two_briefs_are_never_made_at_once(repo):
     with open(repo / "digests" / ".brief.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # the timer's run, say
-        done = _run(repo, "brief.sh", "24h")
+        done = _run(repo, "brief.sh", "24h", XMD_LOCK_WAIT="1")
     assert done.returncode == 75 and b"already being made" in done.stderr
     assert _calls(repo) == []
     assert _run(repo, "brief.sh", "24h").returncode == 0  # and once it is over, the next one runs
+
+
+def test_a_lock_held_for_an_instant_is_waited_for_not_a_reason_to_skip_the_brief(repo):
+    holder = subprocess.Popen(["flock", str(repo / "digests" / ".brief.lock"), "sleep", "1"])  # a save from the web UI
+    try:
+        time.sleep(0.3)
+        done = _run(repo, "brief.sh", "24h", XMD_LOCK_WAIT="5")
+    finally:
+        holder.wait(timeout=10)
+    assert done.returncode == 0 and _calls(repo) == ["scripts/make_brief.py --24h --wait 0"]
 
 
 def test_the_briefs_older_than_the_days_to_keep_are_deleted_and_nothing_is_without_that_setting(repo):
@@ -462,7 +474,7 @@ def _log(repo: Path, name: str) -> list[str]:
     return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
-def test_setup_leaves_five_buttons_and_clears_its_former_ones_and_no_other(repo, tmp_path):
+def test_setup_leaves_six_buttons_and_clears_its_former_ones_and_no_other(repo, tmp_path):
     shortcuts = repo.parent / ".shortcuts"
     shortcuts.mkdir()
     for name in [*FORMER_BUTTONS, "my-own-button"]:
@@ -470,16 +482,17 @@ def test_setup_leaves_five_buttons_and_clears_its_former_ones_and_no_other(repo,
     asked = 'printf "%s\\n" "$*" >> "$(dirname "$0")/../../asked.log"\n'  # vps.sh, saying only what it was asked
     (repo / "deploy" / "termux" / "vps.sh").write_text(asked, encoding="utf-8")
     (repo / "deploy" / "termux" / "verify.sh").write_text(asked.replace('"$*"', "verify"), encoding="utf-8")
+    (repo / "deploy" / "termux" / "ui.sh").write_text(asked.replace('"$*"', "ui"), encoding="utf-8")
 
     done = _setup(repo, tmp_path)
 
     assert done.returncode == 0, done.stderr
     buttons = ["download-latest-daily-brief", "generate-last-24h-brief", "generate-last-24h-brief-keep30",
-               "generate-since-last-brief", "verify-downloaded-briefs"]
+               "generate-since-last-brief", "verify-downloaded-briefs", "open-settings-ui"]
     assert sorted(p.name for p in shortcuts.iterdir()) == sorted([*buttons, "my-own-button"])
     for button in buttons:
         subprocess.run(["bash", str(shortcuts / button)], check=True, timeout=60)
-    assert _asked(repo) == ["pull", "run 24h", "run 24h 30", "run since", "verify"]
+    assert _asked(repo) == ["pull", "run 24h", "run 24h 30", "run since", "verify", "ui"]
 
 
 def test_setup_checks_it_can_write_where_dot_env_sends_the_briefs(repo, tmp_path):
@@ -672,3 +685,179 @@ def test_a_brief_changed_between_the_report_and_enter_stays_behind(repo, vault):
     assert run.returncode == 0 and b"b.md  [changed or gone since the report]" in rest
     assert _tree(vault / "_sync_playground" / "2_verified") == ["a.md"]
     assert _tree(vault / "_sync_playground" / "1_unverified") == ["b.md"]
+
+
+# --- verify.sh and the Read later fragments
+
+TASK_A = "- [ ] [Why rates stay high](https://example.substack.com/p/rates) — Example Econ · 2026-12-09"
+TASK_B = "- [ ] [A \\[bracketed\\] title](https://blog.example.org/p/b%28x%29) — Example Blog · 2026-12-09"
+
+
+def _note(vault: Path) -> Path:
+    return vault / "_sync_playground" / "2_verified" / "Read later.md"
+
+
+def test_a_fragments_new_tasks_are_added_to_read_later_and_nothing_already_there_changes(repo, vault):
+    before = "# Read later\r\n\r\n- [x] [Old](https://example.substack.com/p/rates/) — mine\r\nmy own note, no newline"
+    _note(vault).write_bytes(before.encode())
+    _put(vault, "2026-12-09-6pm-24h-readlater.md", f"{TASK_A}\n{TASK_B}\n")
+    _put(vault, "2026-12-09-6pm-24h-brief.md", "# Daily brief\n")
+
+    done = _verify(repo, vault)
+
+    out = done.stdout.decode()
+    assert done.returncode == 0, out
+    assert "OK   2026-12-09-6pm-24h-readlater.md  (for Read later.md)" in out
+    assert "Added to Read later:   1 task(s), from 1 fragment(s)" in out
+    assert _note(vault).read_bytes() == before.encode() + f"\n{TASK_B}\n".encode()  # A's link is there already
+    assert _tree(vault / "_sync_playground" / "2_verified") == ["2026-12-09-6pm-24h-brief.md", "Read later.md"]
+    assert _tree(vault / "_sync_playground" / "1_unverified") == []
+    assert _tree(repo.parent / ".xmd-readlater-done") == ["2026-12-09-6pm-24h-readlater.md"]
+    assert [p.name for p in _note(vault).parent.iterdir() if p.name.startswith(".")] == []  # no staged copy left
+
+
+def test_without_read_later_md_one_is_started_and_two_fragments_share_it_without_repeats(repo, vault):
+    _put(vault, "a-readlater.md", f"{TASK_A}\n")
+    _put(vault, "a-readlater-2.md", f"\n{TASK_A}\n{TASK_B}\n")
+
+    assert _verify(repo, vault).returncode == 0
+    assert _note(vault).read_text(encoding="utf-8") == f"# Read later\n\n{TASK_A}\n{TASK_B}\n"
+
+
+@pytest.mark.parametrize("line", [
+    "- [ ] [Title](javascript:alert(1)) — x",
+    "- [x] [Title](https://example.org/a) — x",
+    "- [ ] [Title](https://example.org/a)",
+    "- [ ] [Ti](tle](https://example.org/a) — x",
+    "## a heading",
+])
+def test_a_fragment_with_any_other_line_goes_to_quarantine_and_read_later_is_untouched(repo, vault, line):
+    _note(vault).write_text("# Read later\n", encoding="utf-8")
+    _put(vault, "x-readlater.md", f"{TASK_A}\n{line}\n")
+
+    out = _verify(repo, vault).stdout.decode()
+
+    assert "FAIL x-readlater.md" in out
+    assert _note(vault).read_text(encoding="utf-8") == "# Read later\n"
+    assert _tree(vault / ".trash") == ["x-readlater.md"]
+
+
+def test_a_fragment_in_a_subfolder_is_an_ordinary_file(repo, vault):
+    _put(vault, "old/x-readlater.md", f"{TASK_A}\n")
+    assert _verify(repo, vault).returncode == 0
+    assert not _note(vault).exists()
+    assert _tree(vault / "_sync_playground" / "2_verified") == ["old/x-readlater.md"]
+
+
+def test_read_later_md_changed_after_the_report_is_left_alone_and_the_fragment_stays(repo, vault):
+    note = _note(vault)
+    note.write_text("# Read later\n", encoding="utf-8")
+    _put(vault, "x-readlater.md", f"{TASK_A}\n")
+    script = DEPLOY / "termux" / "verify.sh"
+    # the answer to the prompt comes from a shell that edits the note first, as Obsidian Sync might in between
+    settings = {"XMD_BRIEF_DEST": str(vault / "_sync_playground" / "1_unverified"),
+                "XMD_BRIEF_VERIFIED": str(vault / "_sync_playground" / "2_verified"),
+                "XMD_BRIEF_REJECTED": str(vault / ".trash")}
+    shutil.copy(script, repo / "deploy" / "termux" / "verify.sh")
+    done = subprocess.run(
+        ["bash", "-c", f'(sleep 1; echo "- typed meanwhile" >> "{note}"; echo) | bash "{repo}/deploy/termux/verify.sh"'],
+        env={"PATH": os.environ["PATH"], "HOME": str(repo.parent), **settings}, capture_output=True, timeout=60)
+
+    assert "x-readlater.md  [Read later.md changed since the report]" in done.stdout.decode()
+    assert note.read_text(encoding="utf-8") == "# Read later\n- typed meanwhile\n"
+    assert _tree(vault / "_sync_playground" / "1_unverified") == ["x-readlater.md"]
+
+
+def test_a_read_later_md_that_is_a_link_stops_everything(repo, vault, tmp_path):
+    (tmp_path / "elsewhere.md").write_text("x\n", encoding="utf-8")
+    _note(vault).symlink_to(tmp_path / "elsewhere.md")
+    _put(vault, "x-readlater.md", f"{TASK_A}\n")
+
+    done = _verify(repo, vault)
+
+    assert done.returncode == 1 and "ABORT: Read later.md is a symbolic link" in done.stdout.decode()
+    assert (tmp_path / "elsewhere.md").read_text(encoding="utf-8") == "x\n"
+
+
+
+def test_a_read_later_fragment_travels_with_its_brief_and_the_notification_counts_the_feeds(repo, tmp_path):
+    (repo / "brief-text").write_text("# Daily brief — 2026-10-06\n\n**9 lines**\n\n## 📰 New to read — 3\n",
+                                     encoding="utf-8")
+    (repo / "fragment-text").write_text(f"{TASK_A}\n{TASK_B}\n", encoding="utf-8")
+    _aged(repo / "digests" / "2026-10-05-6pm-24h-readlater.md", 1)
+    dest = tmp_path / "briefs"
+    curl = tmp_path / "bin" / "curl"
+    curl.parent.mkdir()
+    curl.write_text(CURL, encoding="utf-8")
+    curl.chmod(0o755)
+    (repo / "notified").mkdir()
+
+    done = _run(repo, "brief.sh", "24h", XMD_BRIEF_DEST=str(dest), XMD_NOTIFY_URL=TOPIC,
+                PATH=f"{curl.parent}{os.pathsep}{os.environ['PATH']}", NOTIFIED=str(repo / "notified"))
+
+    assert done.returncode == 0
+    assert sorted(p.name for p in dest.iterdir()) == ["2026-10-06-5pm-24h-brief.md", "2026-10-06-5pm-24h-readlater.md"]
+    [sent] = _notifications(repo)
+    assert sent["body"] == "2026-10-06-5pm-24h-brief.md\n📰 3 new to read · 2 for Read later"
+
+
+def test_pull_sends_the_read_later_fragments_with_the_briefs(vps):
+    _aged(vps / "digests" / "2026-10-06-5pm-24h-brief.md", 0.1)
+    _aged(vps / "digests" / "2026-10-06-5pm-24h-readlater.md", 0.1)
+    _aged(vps / "digests" / "2026-10-01-6pm-24h-readlater.md", 5)
+    assert _names(_ssh(vps, "pull").stdout) == ["2026-10-06-5pm-24h-brief.md", "2026-10-06-5pm-24h-readlater.md"]
+
+
+
+# --- the settings page: vps/ui-entry.sh and termux/ui.sh
+
+def test_the_ui_key_runs_the_page_and_nothing_else(repo):
+    (repo / ".venv" / "bin" / "python").write_text(
+        '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$(dirname "$0")/../../calls.log"\n', encoding="utf-8")
+    entry = repo / "deploy" / "vps" / "ui-entry.sh"
+
+    def ssh(command=None):
+        env = {"PATH": os.environ["PATH"], "HOME": str(repo.parent),
+               **({"SSH_ORIGINAL_COMMAND": command} if command is not None else {})}
+        return subprocess.run(["bash", str(entry)], env=env, capture_output=True, timeout=60)
+
+    refused = ssh("run 24h")
+    assert refused.returncode == 2 and b"does nothing else" in refused.stderr
+    assert ssh().returncode == 0
+    assert _calls(repo)[-1] == "-m xmd.cli serve"
+
+
+def test_the_ui_entry_says_the_extra_is_missing(repo):
+    (repo / ".venv" / "bin" / "python").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    done = subprocess.run(["bash", str(repo / "deploy" / "vps" / "ui-entry.sh")],
+                          env={"PATH": os.environ["PATH"], "HOME": str(repo.parent)}, capture_output=True, timeout=60)
+    assert done.returncode == 1 and b"pip install -e '.[ui]'" in done.stderr
+
+
+TOKEN = "A" * 43
+
+
+@pytest.mark.parametrize("line, opened", [
+    (f"XMD-UI-LOGIN http://127.0.0.1:8787/login?token={TOKEN}", f"http://127.0.0.1:8787/login?token={TOKEN}"),
+    (f"XMD-UI-LOGIN http://evil.example/login?token={TOKEN}", None),
+    (f"XMD-UI-LOGIN http://127.0.0.1:8787/login?token={TOKEN}&next=//evil.example", None),
+    (f"XMD-UI-LOGIN javascript:alert(1)//{TOKEN}", None),
+    (f" XMD-UI-LOGIN http://127.0.0.1:8787/login?token={TOKEN}", None),
+])
+def test_the_phone_opens_only_the_pages_own_login_link(repo, tmp_path, line, opened):
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "ssh").write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" > "{tmp_path}/ssh-args"\n'
+                              f"printf '%s\\n' '{line}' 'other output'\n", encoding="utf-8")
+    (bin_ / "termux-open-url").write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$1" >> "{tmp_path}/opened"\n',
+                                          encoding="utf-8")
+    for tool in ("ssh", "termux-open-url"):
+        (bin_ / tool).chmod(0o755)
+    done = subprocess.run(["bash", str(repo / "deploy" / "termux" / "ui.sh")],
+                          env={"PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "HOME": str(repo.parent)},
+                          capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert "-L 8787:127.0.0.1:8787 xmd-vps-ui" in (tmp_path / "ssh-args").read_text(encoding="utf-8")
+    was_opened = (tmp_path / "opened").read_text(encoding="utf-8").splitlines() if (tmp_path / "opened").exists() else []
+    assert was_opened == ([opened] if opened else [])
+    assert b"other output" in done.stdout

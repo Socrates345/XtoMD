@@ -3,44 +3,17 @@
 For every chunk: did it finish, how many items, how long the id lists are, whether the
 cited post numbers exist in the chunk, how much of the chunk the brief covers, and
 whether the reply repeats itself. Numbers only, so the output is safe to paste.
-
-    python scripts\\run_stats.py                      # the newest run in digests/.runs
-    python scripts\\run_stats.py --run qwen-qwen3.5-9b__c0.30__20260920-134443
+`run_system.py --stats` prints it after a run; `extras/run_stats.py` prints it for any saved run.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run from a checkout, installed or not
-
-from xmd.summary.chunk import parse_export  # noqa: E402
-from xmd.summary.runner import compression_label  # noqa: E402
-from xmd.summary.verify import chunk_stats, support  # noqa: E402
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Print counts for a saved run.")
-    ap.add_argument("--run", default="", help="run label (default: the newest in DIGESTS/.runs)")
-    ap.add_argument("--digests-dir", default="digests")
-    ap.add_argument("--show-unsupported", action="store_true",
-                    help="also list the items with a figure no cited post contains: prints post-derived text, for your eyes only")
-    args = ap.parse_args(argv)
-
-    runs = Path(args.digests_dir) / ".runs"
-    if args.run:
-        run = runs / args.run
-    else:
-        found = sorted((p for p in runs.glob("*") if (p / "run.json").exists()), key=lambda p: p.stat().st_mtime)
-        if not found:
-            print(f"no runs in {runs}")
-            return 1
-        run = found[-1]
-    report(run, show_unsupported=args.show_unsupported)
-    return 0
+from .chunk import parse_export
+from .runner import compression_label
+from .verify import chunk_stats, support
 
 
 def _post_text(export_dir: Path, name: str) -> dict[int, str]:
@@ -122,6 +95,3 @@ def report(run: Path, with_summary: bool = True, show_unsupported: bool = False)
         print(f"\n{summary['ok']}/{summary['chunks']} chunks ok, {summary['seconds'] / 60:.1f} min of model time, "
               f"reply {summary['reply_words']:,} words against a target of {summary['target_words']:,}")
 
-
-if __name__ == "__main__":
-    sys.exit(main())

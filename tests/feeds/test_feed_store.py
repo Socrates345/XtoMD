@@ -1,0 +1,151 @@
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import httpx
+from helpers import Web, feed, fixture, resolver
+
+from xmd.core.gate import blocked
+from xmd.feeds import run
+from xmd.feeds.announce import HEADING, PER_FEED, prepare
+from xmd.feeds.config import Feed
+from xmd.feeds.fetch import Fetched
+from xmd.feeds.parse import Entry, Parsed
+from xmd.feeds.store import FeedStore
+
+NOW = datetime(2026, 12, 9, 17, 0, tzinfo=timezone.utc)
+PARIS = ZoneInfo("Europe/Paris")
+BLOG = Feed(url="https://blog.example.org/feed")
+
+
+def _store(tmp_path, *feeds) -> FeedStore:
+    store = FeedStore(tmp_path / "feeds.db")
+    store.sync(list(feeds), NOW)
+    return store
+
+
+def _post(key, hours_old, url=None, title=None, subtitle=""):
+    return Entry(key=key, url=url or f"https://blog.example.org/{key}", title=title or key.title(),
+                 subtitle=subtitle, published=NOW - timedelta(hours=hours_old))
+
+
+def _fetch(store, feed_, *entries, when=NOW):
+    return store.record(Fetched(url=feed_.url, status="ok"), Parsed(title="Example Blog", entries=list(entries)), when)
+
+
+def test_a_first_fetch_announces_only_the_last_day_and_never_the_back_catalogue(tmp_path):
+    store = _store(tmp_path, BLOG)
+    assert _fetch(store, BLOG, _post("today", 3), _post("last-week", 24 * 6), _post("old", 24 * 400)) == 1
+    assert [r["key"] for r in store.pending()] == ["today"]
+
+
+def test_later_a_post_is_new_once_and_a_stale_one_first_seen_late_is_not(tmp_path):
+    store = _store(tmp_path, BLOG)
+    _fetch(store, BLOG, _post("a", 2))
+    later = NOW + timedelta(days=1)
+    assert _fetch(store, BLOG, _post("a", 2), _post("b", 1), _post("ancient", 24 * 30), when=later) == 1
+    assert [r["key"] for r in store.pending()] == ["a", "b"]
+    store.mark([r["id"] for r in store.pending()], [], later)
+    assert store.pending() == []
+    assert _fetch(store, BLOG, _post("a", 2), _post("b", 1), when=later) == 0
+
+
+def test_a_post_whose_guid_changes_but_link_stays_is_the_same_post(tmp_path):
+    store = _store(tmp_path, BLOG)
+    _fetch(store, BLOG, _post("a", 1, url="https://blog.example.org/p?utm_source=x"))
+    assert _fetch(store, BLOG, _post("a-new-guid", 1, url="https://blog.example.org/p")) == 0
+
+
+def test_failures_back_off_retry_after_is_honoured_and_success_resets(tmp_path):
+    store = _store(tmp_path, BLOG)
+    store.record(Fetched(url=BLOG.url, status="error", error="HTTP 500"), None, NOW)
+    assert store.due([BLOG], NOW) == [] and store.due([BLOG], NOW + timedelta(hours=1))
+    store.record(Fetched(url=BLOG.url, status="error", error="HTTP 500"), None, NOW)
+    assert store.due([BLOG], NOW + timedelta(hours=1)) == []  # second failure in a row: 2 hours
+    store.record(Fetched(url=BLOG.url, status="error", error="HTTP 429", retry_after=86400 * 30), None, NOW)
+    assert store.due([BLOG], NOW + timedelta(days=6)) == [] and store.due([BLOG], NOW + timedelta(days=7, minutes=1))
+    _fetch(store, BLOG)
+    row = store.feed_rows()[BLOG.url]
+    assert row["failures"] == 0 and row["last_status"] == "ok" and store.due([BLOG], NOW)
+
+
+def test_what_its_feed_stopped_listing_is_forgotten_after_ninety_days_and_a_dropped_feed_too(tmp_path):
+    store = _store(tmp_path, BLOG, Feed(url="https://gone.example.org/feed"))
+    _fetch(store, BLOG, _post("a", 1))
+    store.forget(NOW + timedelta(days=91))
+    assert store.feed_rows() == {} and store.pending() == []
+
+
+def test_the_block_is_grouped_escaped_capped_and_says_what_failed(tmp_path):
+    feeds = [Feed(url=BLOG.url, name="Blog *one*"),
+             Feed(url="https://example.substack.com/feed", group="econ", priority=True),
+             Feed(url="https://quiet.example.org/feed", group="econ", readlater=False)]
+    store = _store(tmp_path, *feeds)
+    _fetch(store, feeds[0], *[_post(f"p{k}", 1) for k in range(PER_FEED + 2)])
+    store.record(Fetched(url=feeds[1].url, status="ok"), Parsed(title="Example Econ", entries=[
+        _post("rates", 1, url="https://example.substack.com/p/rates", title="Rates <img src=x onerror=alert(1)>",
+              subtitle="The Fed's [next](javascript:alert(1)) move")]), NOW)
+    store.record(Fetched(url=feeds[2].url, status="error", error="HTTP 404"), None, NOW)
+    out = prepare(store.pending(), feeds, store.feed_rows(), PARIS)
+    text = "\n".join(out.block)
+    assert out.block[0] == f"{HEADING} — {PER_FEED + 3}"
+    assert "- … and 2 more from Blog \\*one\\* (in Read later)" in text
+    assert "**econ**" in text and "Rates &lt;img src=x onerror=alert(1)&gt;" in text
+    assert "*Feeds not fetched: quiet.example.org (HTTP 404)*" in text
+    assert not blocked(text) and "<img" not in text
+    assert len(out.fragment) == PER_FEED + 2 + 1  # the overflow still goes to Read later
+    assert out.fragment[0].startswith("- [ ] [P0](https://blog.example.org/p0) — Blog \\*one\\* · 2026-12-09")
+
+
+def test_gate_words_are_withheld_and_a_gate_link_never_reaches_read_later(tmp_path):
+    store = _store(tmp_path, BLOG)
+    _fetch(store, BLOG, _post("a", 1, title="Why JavaScript: the good parts"),
+           _post("b", 1, url="https://blog.example.org/b?x=$=1", title="Fine title", subtitle="costs $=5"))
+    out = prepare(store.pending(), [BLOG], store.feed_rows(), PARIS)
+    text = "\n".join(out.block + out.fragment)
+    assert not blocked(text)
+    assert "[title withheld (blocked pattern)](https://blog.example.org/a) — Example Blog" in text
+    assert "Fine title (link withheld)" in text
+    assert out.fragment == [] and len(out.announced) == 2
+
+
+def test_only_hide_and_duplicates_across_feeds_are_marked_but_not_shown(tmp_path):
+    other = Feed(url="https://example.substack.com/feed", hide=("sponsored",))
+    store = _store(tmp_path, BLOG, other)
+    _fetch(store, BLOG, _post("shared", 1, url="https://blog.example.org/shared"))
+    store.record(Fetched(url=other.url, status="ok"), Parsed(entries=[
+        _post("copy", 1, url="https://blog.example.org/shared?utm_source=x"),
+        _post("ad", 1, url="https://example.substack.com/ad", title="Sponsored: buy")]), NOW)
+    out = prepare(store.pending(), [BLOG, other], store.feed_rows(), PARIS)
+    assert out.shown == 1 and len(out.announced) == 3 and len(out.fragment) == 1
+
+
+def test_update_then_announce_then_commit_end_to_end(tmp_path):
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources" / "rss.md").write_text(
+        "https://blog.example.org/feed\nsubstack:example | name:Example Econ\nhttps://inside.example.org/feed\n",
+        encoding="utf-8")
+    config = tmp_path / "sources.yaml"
+    config.write_text(f"storage: {tmp_path / 'xmd.db'}\n", encoding="utf-8")
+    web = Web()
+    web.add("blog.example.org", "/feed", lambda r: httpx.Response(304) if r.headers.get("if-none-match")
+            else feed(fixture("rss2.xml"), etag='"v1"'))
+    web.add("example.substack.com", "/feed", feed(fixture("substack.xml")))
+    with web.client() as client:
+        report = run.update(config, NOW, client, resolver)
+    assert (report.listed, report.asked, report.new) == (3, 3, 2) and report.failed == \
+        ["https://inside.example.org/feed: blocked address"]
+    shown = run.announcement(config, PARIS)
+    assert shown.block[0] == f"{HEADING} — 2" and len(shown.fragment) == 2
+    run.commit(config, shown, NOW)
+    assert run.announcement(config, PARIS).shown == 0
+    with web.client() as client:
+        again = run.update(config, NOW + timedelta(minutes=30), client, resolver)
+    assert again.unchanged == 1 and again.asked == 2  # the blocked one is backing off
+
+
+def test_without_a_feed_list_nothing_happens_and_no_database_is_made(tmp_path):
+    config = tmp_path / "sources.yaml"
+    config.write_text(f"storage: {tmp_path / 'xmd.db'}\n", encoding="utf-8")
+    assert run.update(config, NOW).listed == 0
+    assert run.announcement(config, PARIS).block == []
+    assert not (tmp_path / "feeds.db").exists()

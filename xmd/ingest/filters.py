@@ -67,6 +67,9 @@ def _mentions(parts: list[str], keywords: Iterable[str]) -> bool:
     return any(_keyword(kw).search(part) for kw in keywords for part in parts)
 
 
+mentions = _mentions  # public: the feeds' `only:`/`hide:` (xmd/feeds/announce.py) match keywords the same way
+
+
 def _thread_replies(items: list[FeedItem], known: Callable[[set[str]], set[str]] | None) -> set[int]:
     """The positions in `items` of the tweets that continue a thread whose first tweet is in `items` or, by `known`,
     stored; of the ones whose first tweet is in neither, all but the oldest. Run on the whole fetch, so a thread

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XtoMD</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<header>
+  <h1>XtoMD</h1>
+  <p class="tagline">Your sources, once a day. Then put the phone down.</p>
+</header>
+
+{% if message %}<p class="note ok">{{ message }}</p>{% endif %}
+{% if error %}<p class="note bad">{{ error }}</p>{% endif %}
+
+<section class="card">
+  <h2>Next brief</h2>
+  <dl>
+    <dt>Next run</dt><dd>{{ s.next_run or "no timer on this machine" }}</dd>
+    <dt>Now</dt><dd>{% if s.running %}a brief is being made{% else %}idle{% endif %}</dd>
+    <dt>Latest brief</dt>
+    <dd>{% if s.brief_name %}{{ s.brief_name }} <span class="dim">({{ s.brief_at }}{% if s.brief_size %} · {{ s.brief_size }}{% endif %})</span>{% else %}none yet{% endif %}</dd>
+  </dl>
+  <div class="row">
+    <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="24h"><button {% if s.running %}disabled{% endif %}>Run now: last 24 h</button></form>
+    <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="since"><button {% if s.running %}disabled{% endif %}>Run now: since the last brief</button></form>
+  </div>
+  <form method="get" action="/" class="row">
+    <label>Daily at <input name="at" value="{{ at }}" placeholder="18:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" size="5" required></label>
+    <span class="dim">{{ zone }}</span>
+    <button>Show the command</button>
+  </form>
+  {% if schedule %}<p class="dim">Run this on the server, as root (this page never gets root):</p><pre>{{ schedule }}</pre>{% endif %}
+</section>
+
+<section class="card">
+  <h2>X</h2>
+  <dl>
+    <dt>Last fetch</dt><dd>{{ s.x_fetched_at or "never" }}{% if s.x_report %} <span class="dim">· {{ s.x_report.sources }} accounts asked</span>{% endif %}</dd>
+    {% if s.x_report and not s.x_report.clean %}
+    <dt>Problems</dt>
+    <dd><ul>
+      {% for label, why in s.x_report.not_found %}<li>{{ label }}: not found ({{ why }})</li>{% endfor %}
+      {% for label, why in s.x_report.failed %}<li>{{ label }}: {{ why }}</li>{% endfor %}
+      {% for warning in s.x_report.warnings %}<li>{{ warning }}</li>{% endfor %}
+    </ul></dd>
+    {% endif %}
+  </dl>
+  <h3>Following ({{ s.x_list.lines|length }})</h3>
+  {% set ns = namespace(group=None) %}
+  <ul class="list">
+  {% for line in s.x_list.lines %}
+    {% if line.group != ns.group %}{% set ns.group = line.group %}{% if line.group %}<li class="group">{{ line.group }}</li>{% endif %}{% endif %}
+    <li><span>@{{ line.key.lstrip("@") }}{% if line.options %} <span class="dim">{{ line.options }}</span>{% endif %}</span>
+      <form method="post" action="/do/x-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.x_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form></li>
+  {% else %}
+    <li class="dim">nobody yet</li>
+  {% endfor %}
+  </ul>
+  <form method="post" action="/do/x-add" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.x_list.sha }}">
+    <input name="handle" placeholder="@handle" maxlength="16" required>
+    <input name="group" placeholder="group (optional)" maxlength="40" list="x-groups">
+    <datalist id="x-groups">{% for g in s.x_list.groups %}<option value="{{ g }}">{% endfor %}</datalist>
+    <button>Follow</button>
+  </form>
+  <p class="dim">Options (priority, levels, keywords) are edited in sources/x.md: this page keeps them as they are.</p>
+</section>
+
+<section class="card">
+  <h2>Feeds <span class="dim">Substack, blogs, RSS, YouTube</span></h2>
+  <ul class="list">
+  {% set ns2 = namespace(group=None) %}
+  {% for f in s.feeds %}{% set line = f.line %}
+    {% if line.group != ns2.group %}{% set ns2.group = line.group %}{% if line.group %}<li class="group">{{ line.group }}</li>{% endif %}{% endif %}
+    <li><span>{{ f.title or f.key }} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
+      <form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form></li>
+  {% else %}
+    <li class="dim">no feed yet</li>
+  {% endfor %}
+  </ul>
+  <form method="post" action="/do/feed-add" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}">
+    <input name="address" placeholder="a site, a feed, or substack:name" maxlength="300" required>
+    <input name="page" placeholder="no feed? posts' links start with, e.g. /blog/" maxlength="200">
+    <input name="group" placeholder="group (optional)" maxlength="40" list="feed-groups">
+    <datalist id="feed-groups">{% for g in s.feed_list.groups %}<option value="{{ g }}">{% endfor %}</datalist>
+    <button>Subscribe</button>
+  </form>
+  <form method="post" action="/do/fetch-feeds"><input type="hidden" name="csrf" value="{{ csrf }}"><button {% if s.running %}disabled{% endif %}>Fetch feeds now</button></form>
+</section>
+
+<section class="card">
+  <h2>Keys</h2>
+  <p class="dim">Set in .env on the server, never on this page.</p>
+  <ul class="list">
+  {% for name, ok in s.keys.items() %}<li><span>{{ name }}</span><span class="{% if ok %}ok{% else %}dim{% endif %}">{% if ok %}set{% else %}not set{% endif %}</span></li>{% endfor %}
+  </ul>
+</section>
+</main>
+</body>
+</html>

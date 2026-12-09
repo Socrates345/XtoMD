@@ -1,8 +1,8 @@
 """Which handles of sources/x.md are on levelsio's "Blocked for AI Reply" list (accounts that spam automated AI
 replies, https://blockedforaireply.levels.io). Reads only: downloads the list, prints the matches, changes nothing.
 
-    python scripts\\check_ai_spammers.py                     # sources/x.md
-    python scripts\\check_ai_spammers.py --x-md other/x.md
+    python extras\\check_ai_spammers.py                     # sources/x.md
+    python extras\\check_ai_spammers.py --x-md other/x.md
 
 Exit 0: none on the list, 1: some are (remove them from x.md yourself if you agree), 2: the list could not be read.
 The list changes all the time (an account can appeal and be removed), so a match is worth a look, not proof.

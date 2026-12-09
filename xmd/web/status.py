@@ -1,0 +1,121 @@
+"""What the page shows, read fresh for each view and never written: the last X fetch and its report, each feed's
+last fetch, the newest brief and its size line, when the timer runs next, whether a brief is being made, and
+whether each key is set (never what it is)."""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+import subprocess
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from ..core.config import TWEETAPI_API_KEY_ENV_VAR, X_API_KEY_ENV_VAR, read_digest_dir, read_sources_dir, read_storage
+from ..core.envfile import keys_set
+from ..core.locks import is_running
+from ..core.models import FetchReport
+from ..feeds.config import expand
+from ..feeds.store import FeedStore
+from ..summary.engine import API_KEY_ENV_VAR
+from .sources_edit import Line, Listing, read_listing
+
+TIMER = "xmd-brief.timer"
+KEYS = (X_API_KEY_ENV_VAR, TWEETAPI_API_KEY_ENV_VAR, API_KEY_ENV_VAR)
+_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+@dataclass
+class FeedState:
+    line: Line  # its line of rss.md
+    key: str  # as rss.md writes it
+    url: str
+    title: str
+    ok: bool | None  # None: never fetched
+    state: str
+    moved_to: str = ""
+
+
+@dataclass
+class Status:
+    x_list: Listing
+    feed_list: Listing
+    feeds: list[FeedState] = field(default_factory=list)
+    x_fetched_at: str = ""
+    x_report: FetchReport | None = None
+    brief_name: str = ""
+    brief_at: str = ""
+    brief_size: str = ""
+    next_run: str = ""
+    running: bool = False
+    keys: dict[str, bool] = field(default_factory=dict)
+
+
+def _meta(db: Path) -> dict[str, str]:
+    """xmd.db's meta table, opened read-only: the page never writes to the brief's database."""
+    if not db.exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True, timeout=2)
+        try:
+            return dict(conn.execute("SELECT key, value FROM meta WHERE key IN ('last_run_at', 'last_fetch_report')"))
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {}
+
+
+def next_run(run=subprocess.run) -> str:
+    """When systemd runs the brief next, as it says it ("" without systemd or the timer)."""
+    try:
+        done = run(["systemctl", "show", TIMER, "-P", "NextElapseUSecRealtime"], capture_output=True, text=True,
+                   timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def _newest_brief(digests: Path) -> tuple[str, str, str]:
+    briefs = sorted(digests.glob("*-brief*.md"), key=lambda p: p.stat().st_mtime) if digests.exists() else []
+    if not briefs:
+        return "", "", ""
+    newest = briefs[-1]
+    with newest.open(encoding="utf-8", errors="replace") as f:
+        head = [next(f, "") for _ in range(3)]
+    size = head[2].strip() if head[2].startswith("**") else ""
+    size = _LINK.sub(r"\1", size).replace("**", "")
+    at = datetime.fromtimestamp(newest.stat().st_mtime).astimezone().strftime("%Y-%m-%d %H:%M")
+    return newest.name, at, size
+
+
+def _feed_states(listing: Listing, db: Path) -> list[FeedState]:
+    rows = FeedStore(db).feed_rows() if db.exists() else {}
+    states = []
+    for line in listing.lines:
+        url = expand(line.key) or ""
+        row = rows.get(url)
+        if row is None or not row["last_fetch_at"]:
+            states.append(FeedState(line, line.key, url, "", None, "never fetched"))
+            continue
+        failed = row["last_status"] == "error"
+        state = (f"failed {row['last_fetch_at'][:16].replace('T', ' ')}: {row['last_error']}" if failed
+                 else f"ok {row['last_fetch_at'][:16].replace('T', ' ')}")
+        states.append(FeedState(line, line.key, url, row["title"] or "", not failed, state, row["moved_to"] or ""))
+    return states
+
+
+def read_status(config: str | Path, run=subprocess.run) -> Status:
+    config = Path(config)
+    sources = read_sources_dir(config)
+    digests = read_digest_dir(config)
+    storage = read_storage(config)
+    status = Status(x_list=read_listing(sources / "x.md"), feed_list=read_listing(sources / "rss.md"))
+    status.feeds = _feed_states(status.feed_list, storage.with_name("feeds.db"))
+    meta = _meta(storage)
+    status.x_fetched_at = meta.get("last_run_at", "")[:16].replace("T", " ")
+    status.x_report = FetchReport.from_json(meta.get("last_fetch_report", ""))
+    status.brief_name, status.brief_at, status.brief_size = _newest_brief(digests)
+    status.next_run = next_run(run)
+    status.running = is_running(digests)
+    status.keys = keys_set(config.resolve().parent / ".env", KEYS)
+    return status

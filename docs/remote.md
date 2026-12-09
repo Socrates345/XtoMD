@@ -27,12 +27,14 @@ deploy/brief.sh  <---  deploy/vps/ssh-entry.sh  <--- SSH ---  button: generate-l
       |                        |
       v                        +--- briefs (tar) --- SSH --->  Documents/xmd-briefs, or the vault's
 scripts/make_brief.py                                          _sync_playground/1_unverified
-   |- fetch       -->  tweetapi.com                                  |   button: verify-downloaded-briefs
+   |- fetch       -->  tweetapi.com, each feed's site                |   button: verify-downloaded-briefs
    |- digest                                                         v   (scan, then Enter)
    |                                                           _sync_playground/2_verified (synced)
    |- summarize   -->  Venice
-   '- assemble    -->  digests/DATE-HOUR-24h-brief.md
+   '- assemble    -->  digests/DATE-HOUR-24h-brief.md        _sync_playground/2_verified/Read later.md
+                       (and -readlater.md, its feed posts)       (the fragments' tasks, appended)
 deploy/brief.sh: notify  --- HTTPS --->  ntfy.sh  ---------->  ntfy app: "brief ready"
+deploy/vps/ui-entry.sh  <--- SSH tunnel to 127.0.0.1:8787 ---  button: open-settings-ui (browser)
 ```
 
 - **The timer** starts `deploy/brief.sh 24h` once a day. The brief is written on the VPS and waits there.
@@ -50,7 +52,7 @@ deploy/brief.sh: notify  --- HTTPS --->  ntfy.sh  ---------->  ntfy app: "brief 
 2. reads `.env` at the repo root;
 3. takes a lock, so the timer and a run asked for from the phone never overlap;
 4. runs `scripts/make_brief.py`, which checks the model answers **before** fetching, then fetches, digests, summarizes and assembles, exactly as on the laptop;
-5. on the phone, copies the new brief to `XMD_BRIEF_DEST`;
+5. on the phone, copies the new brief (and its Read later fragment, when the feeds had news) to `XMD_BRIEF_DEST`;
 6. if `XMD_NOTIFY_URL` is set, sends the notification ([Notifications](#notifications));
 7. if `XMD_KEEP_DAYS` is set, deletes old briefs and digests (old exports and runs were already deleted by the fetch).
 
@@ -69,13 +71,13 @@ With `XMD_NOTIFY_URL` set in the VPS's `.env`, `brief.sh` ends each run by sendi
 
 | The run | Notification |
 | --- | --- |
-| Wrote a brief | **XtoMD: brief ready**, and the brief's file name |
+| Wrote a brief | **XtoMD: brief ready**, the brief's file name and, when the feeds had news, a line of counts: `📰 3 new to read · 2 for Read later` |
 | Wrote a brief, but some chunks failed (exit 1) | **XtoMD: brief ready, some posts not summarized**, and the file name |
 | Ended without a brief (any other exit code but 0) | **XtoMD: no brief, the run failed**, and the exit code |
 | Had nothing new in the window, or found another brief being made (exit 75) | None |
 
 - **Every run notifies, whatever started it:** the timer, or a button on the phone. For a run whose connection was lost, the notification says when `download-latest-daily-brief` will find the brief.
-- **Only a file name or an exit code is sent**, never what a brief says: ntfy.sh reads the text it passes on (see [Privacy and security](#privacy-and-security)).
+- **Only a file name, counts or an exit code are sent**, never what a brief says: ntfy.sh reads the text it passes on (see [Privacy and security](#privacy-and-security)).
 - **A notification that cannot be sent fails nothing else.** `brief.sh` prints `the notification could not be sent` and the brief and the exit code are what they would have been.
 
 To set it up: [step 3.5](remote-setup.md#35-notifications).
@@ -97,11 +99,13 @@ Each machine has its own `xmd.db`, so its own since-run cursor and its own 14 da
 | `deploy/env.example` | Template for `.env` on a machine that makes briefs: the VPS, or the phone alone |
 | `deploy/vps/xmd-brief.service`, `xmd-brief.timer` | The daily run, as systemd units |
 | `deploy/vps/ssh-entry.sh` | The only thing the phone's SSH key can run on the VPS |
+| `deploy/vps/ui-entry.sh` | The only thing the settings page's SSH key can run: `xmd serve`, for the length of the connection |
 | `deploy/termux/setup.sh` | One-time phone setup; creates the buttons and the phone's `.env`. With `alone`, also what `phone.sh` needs (Python, the model's settings) |
 | `deploy/termux/env.example` | Template for the phone's `.env` |
 | `deploy/termux/vps.sh` | Phone side of `run` and `pull` |
 | `deploy/termux/verify.sh` | The gate from the vault's `1_unverified` to `2_verified` (see [Into the vault](#into-the-vault)) |
 | `deploy/termux/phone.sh` | A brief made on the phone alone |
+| `deploy/termux/ui.sh` | Opens the settings page: the tunnel, then the page's one-time link in the browser |
 | `.gitattributes` | Keeps `deploy/` in LF line endings, whatever platform commits it |
 | `tests/deploy/` | Tests of the scripts above (Linux only; skipped on Windows) |
 
@@ -192,7 +196,8 @@ bash deploy/termux/phone.sh 24h 30       # ... cut to 30% of the whole day
 | `generate-last-24h-brief` | `vps.sh run 24h` |
 | `generate-last-24h-brief-keep30` | `vps.sh run 24h 30` |
 | `generate-since-last-brief` | `vps.sh run since`: what is new since the last brief the VPS made |
-| `verify-downloaded-briefs` | `verify.sh`: scans the downloaded briefs, then on Enter moves them on (see [Into the vault](#into-the-vault)) |
+| `verify-downloaded-briefs` | `verify.sh`: scans the downloaded briefs, then on Enter moves them on and adds new feed posts to `Read later.md` (see [Into the vault](#into-the-vault)) |
+| `open-settings-ui` | `ui.sh`: the settings page, in the browser, while the session stays open (see [The settings page](#the-settings-page)) |
 
 **On the VPS, as root:**
 
@@ -212,8 +217,13 @@ The phone can download briefs straight into the Obsidian vault, through the same
 - **Settings**, in the phone's `.env` (`deploy/termux/env.example` has them commented out): `XMD_BRIEF_DEST` the vault's `1_unverified`, `XMD_BRIEF_VERIFIED` its `2_verified`, `XMD_BRIEF_REJECTED` its `.trash`. The paths start with `$HOME/storage/shared/`, followed by the vault's folder as the Files app shows it.
 - **`verify-downloaded-briefs`** (`deploy/termux/verify.sh`) checks every file in `1_unverified` as `promote.ps1` does: a `.md` file of at most 5 MB, with none of `<%`, `dataviewjs`, `$=`, `<script`, `<iframe`, `<object`, `<embed`, `javascript:`, `obsidian://`, `file:///` (literal, any case). It prints the report (each failure with its line and pattern), then waits: **Enter** moves the clean files to `2_verified` and the rest to `.trash`, under the same relative path; Ctrl+C moves nothing. It never overwrites: a name already taken, or a file changed since the report, stays in `1_unverified` and is listed. A symbolic link anywhere in `1_unverified` stops it before the scan.
 - **A brief is downloaded once.** `vps.sh pull` keeps the names it has downloaded in `~/.xmd-pulled`, in Termux's own storage. To download one again, delete its line there.
+- **Read later.** A brief whose feeds had news comes with a fragment, `<stamp>-readlater.md`, downloaded with it. The gate scans it like any file, and each of its lines must also be one task, `- [ ] [Title](https://...) — Feed · date`, or the whole fragment goes to `.trash`. On Enter, its tasks whose link is not in `Read later.md` yet are added at the end of that note (`XMD_READLATER_FILE`, default `2_verified/Read later.md`, started with a `# Read later` line when missing), and the fragment moves to `~/.xmd-readlater-done`, which is neither scanned nor synced. Nothing in the note is ever changed: it is copied byte for byte with the new lines after it, and the copy replaces it in one rename, only if the note is still what the report saw (Obsidian Sync may have changed it meanwhile: then nothing is added and the fragment waits for the next tap). A `Read later.md` that is a symbolic link stops the gate.
 
 The gate holds only if the phone's Obsidian runs nothing from note content (no Dataview JS, no Templater triggers). Obsidian Sync syncs plugins only when told to, so the phone's may differ from the laptop's, which `audit-obsidian.ps1` checks: look at the phone's list too (isolated-workspace's `security.md` says what to look for).
+
+## The settings page
+
+`open-settings-ui` connects with the page's own key (`Host xmd-vps-ui` in the phone's `~/.ssh/config`), forwards the phone's port 8787 to the VPS's `127.0.0.1:8787`, and opens the one-time login link the page prints, in the phone's browser; `ui.sh` opens that line only if it is exactly the page's own link. Keep the Termux session open while you use the page: closing it ends the connection, and the page stops on the VPS. What the page shows and does: [docs/usage.md](usage.md#the-settings-page). Setting it up: [step 3.6](remote-setup.md#36-the-settings-page).
 
 ## Privacy and security
 
@@ -224,7 +234,8 @@ The gate holds only if the phone's Obsidian runs nothing from note content (no D
 | tweetapi.com / twitterapi.io | Your follow list (as today) | Their own logs |
 | Venice | The export: the posts of the accounts you follow, handles included, and the machine's IP | By its own account no prompt and no reply ("private" models: zero retention, by contract); metadata such as IP, time and token counts |
 | ntfy.sh | The topic's name, each notification's text (a brief's file name, or a failed run's exit code) and the VPS's IP | The notifications, for some hours, so that a phone that was offline still gets them |
-| The VPS host | Whatever is on the disk: `sources.yaml` (keys), `sources/x.md` (follow list), `xmd.db`, the briefs | Until you delete it |
+| Each feed's site | The VPS's IP, that something calls itself `XtoMD-feeds` and asks for its feed, as any feed reader does | Their own logs |
+| The VPS host | Whatever is on the disk: `sources.yaml` (keys), `sources/x.md` and `sources/rss.md` (what you follow), `xmd.db`, `feeds.db`, the briefs | Until you delete it |
 | The phone | The briefs; when it runs alone, also the keys and the follow list, in Termux's private storage | Until you delete it |
 
 Venice's retention is a promise that cannot be checked from outside. Handles are not masked: a post's text identifies its author anyway. As on the laptop, image tweets and priority tweets never reach the model for a summary; with `language:` set, the ones in a language you don't read are sent to it to be translated.
@@ -232,6 +243,8 @@ Venice's retention is a promise that cannot be checked from outside. Handles are
 **What limits the damage:**
 
 - **The phone's key is restricted.** Its line in `authorized_keys` forces `ssh-entry.sh`, which accepts `run 24h|since [PERCENT]` and `pull [DAYS]` and refuses anything else, including any request containing a character other than lowercase letters, digits and spaces. A lost phone can start a brief and read briefs. It cannot open a shell, read `sources.yaml` or copy files. Deleting the line revokes it.
+- **The settings page has a key of its own**, also restricted: it can run nothing but `ui-entry.sh` (which runs `xmd serve` and refuses any command), and forward nothing but the phone's port 8787 to the VPS's `127.0.0.1:8787`. The page itself listens on 127.0.0.1 only, opens with a one-time link, runs no JavaScript, never shows or edits a key, and stops when the connection ends, after 30 minutes unused or after 4 hours ([usage](usage.md#the-settings-page)).
+- **A feed cannot reach the VPS's own network.** An address that resolves to a private, loopback or link-local address is refused, at each redirect too, and the connection is pinned to the address checked (`xmd/feeds/net.py`). Feeds declaring XML entities are refused, and a feed's text reaches the brief only escaped, a title with a vault-gate pattern withheld.
 - **The app has its own user**, `xmd`, with no password and no sudo.
 - **The timer's unit is sandboxed:** it can write inside the repo only (`ProtectSystem=strict`), gets a private `/tmp` and cannot gain privileges.
 - **SSH is by key only** and is the only open port.
@@ -256,9 +269,10 @@ All of it is inert on the laptop, where none of the `XMD_LLM_*` variables is set
 - **Change the hour:** edit `OnCalendar=` in `/etc/systemd/system/xmd-brief.timer`, then `systemctl daemon-reload`.
 - **Change what the timer makes:** edit `ExecStart=` in `xmd-brief.service` (for example `brief.sh 24h 15`), then `systemctl daemon-reload`.
 - **Update the code:** see [Updating the code](#updating-the-code) below.
-- **Change the follow list:** edit `sources/x.md` on the machine that makes the briefs. The laptop's copy and the VPS's are separate files.
+- **Change the follow list:** edit `sources/x.md` or `sources/rss.md` on the machine that makes the briefs, or tap `open-settings-ui`. The laptop's copies and the VPS's are separate files.
+- **See the last fetch and the next brief:** `open-settings-ui`, which also has **Run now**.
 - **Revoke the phone:** delete its line from `/home/xmd/.ssh/authorized_keys`.
-- **Move to another VPS:** set up the new one, then copy `sources.yaml`, `sources/`, `.env` and, if you want its history, `xmd.db`.
+- **Move to another VPS:** set up the new one, then copy `sources.yaml`, `sources/`, `.env` and, if you want its history, `xmd.db` and `feeds.db` (without it, each feed starts again with only its last 24 hours).
 - **Cost:** at Venice's listed price for the model in `deploy/env.example` on 2026-10-21 ($0.15 per million tokens in, $1.00 out), a brief costs about three cents: the summaries of 14 runs averaged 56K tokens in and 11K out (27K to 104K in), and the section summaries and translations, which are not counted, add an estimated 25K in and 6K out. Each machine that makes briefs fetches for itself, so the VPS's daily run adds its own calls to your X backend's quota.
 
 ### Updating the code

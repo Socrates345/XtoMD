@@ -926,3 +926,59 @@ def test_a_run_cuts_a_page_the_window_cannot_hold(tmp_path):
     assert user.startswith("Kind: web page, cut to its first 3,000 of 5,000 words") and user.endswith(" idea2999")
     page = next((tmp_path / "out").iterdir()).read_text(encoding="utf-8")
     assert "3,000 words summed up in" in page and " · 5,000 words, the first 3,000 summarized\n" in page
+
+
+# --- the queue: ticked tasks, what earlier runs did, and where the file is
+
+
+def test_a_ticked_task_is_left_out_and_every_other_line_stays():
+    text = ("# Read later\n- [ ] [A](https://a.example/1) — x\n- [x] [B](https://b.example/2)\n"
+            "  * [-] https://x.com/a/status/3\n1. [>] https://c.example/4\nhttps://x.com/a/status/5\nnote [x] here")
+    kept = s.unticked(text)
+    assert s.parse_web_links(kept) == ["https://a.example/1"]
+    assert s.parse_links(kept) == (["5"], [])
+    assert "note [x] here" in kept
+
+
+def test_a_link_summarized_once_is_not_sent_again_unless_asked(tmp_path):
+    paths = make_setup(tmp_path, "- [ ] https://x.com/alice/status/1\n- [ ] https://x.com/alice/status/2\n")
+    x = FakeX([tw(1, LONG_TEXT, reply_count=0), tw(2, LONG_TEXT, reply_count=0)])
+    engine = FakeEngine()
+    assert s.run(tmp_path / "links.md", False, lambda _: None, get=x, make_engine=engine, **paths) == 0
+    state = (tmp_path / ".summarized.jsonl").read_text(encoding="utf-8")
+    assert [json.loads(line)["key"] for line in state.splitlines()] == ["x:1", "x:2"]
+
+    (tmp_path / "links.md").write_text("- [ ] https://x.com/alice/status/1\n- [ ] https://x.com/alice/status/2\n",
+                                       encoding="utf-8")
+    lines: list[str] = []
+    assert s.run(tmp_path / "links.md", False, lines.append, get=x, make_engine=engine, **paths) == 0
+    assert lines == ["2 links in links.md summarized by an earlier run, left out (--again: summarize them again)",
+                     "nothing new to summarize"]
+    assert len(list((tmp_path / "out").iterdir())) == 1  # no second summary file
+    assert s.run(tmp_path / "links.md", False, lambda _: None, get=x, make_engine=engine, again=True, **paths) == 0
+    assert len(list((tmp_path / "out").iterdir())) == 2
+
+
+def test_a_failed_summary_and_a_dry_run_are_not_remembered(tmp_path):
+    paths = make_setup(tmp_path, "https://x.com/alice/status/1\n")
+    x = FakeX([tw(1, LONG_TEXT, reply_count=0)])
+    assert s.run(tmp_path / "links.md", True, lambda _: None, get=x, **paths) == 0
+    assert not (tmp_path / ".summarized.jsonl").exists()
+    assert s.run(tmp_path / "links.md", False, lambda _: None, get=x,
+                 make_engine=FakeEngine([EngineError("bad")]), **paths) == 1
+    assert not (tmp_path / ".summarized.jsonl").exists()
+
+
+def test_the_queue_is_the_argument_else_the_setting_else_links_md(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("XMD_READLATER_FILE='/vault/Read later.md'\n", encoding="utf-8")
+    monkeypatch.delenv("XMD_READLATER_FILE", raising=False)
+    assert s.queue_path("mine.md", env) == Path("mine.md")
+    assert s.queue_path(None, env) == Path("/vault/Read later.md")
+    monkeypatch.setenv("XMD_READLATER_FILE", "/elsewhere/q.md")
+    assert s.queue_path(None, env) == Path("/elsewhere/q.md")
+    monkeypatch.delenv("XMD_READLATER_FILE")
+    assert s.queue_path(None, tmp_path / "none.env") == s.DEFAULT_LINKS
+    with pytest.raises(s.SetupError, match="Read later.md not found"):
+        s.run(tmp_path / "Read later.md")  # never made: only links.md is
+    assert not (tmp_path / "Read later.md").exists()

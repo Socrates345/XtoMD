@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))  # run_headless imports its sibling scripts by name
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))  # run_headless imports the pipeline scripts by name
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "extras"))
 
 import run_headless  # noqa: E402
 from xmd.summary.engine import EngineError  # noqa: E402

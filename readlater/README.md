@@ -1,6 +1,6 @@
 # Read later
 
-Saved X posts and web pages you won't get round to reading: put their links in a file, run one command, read one `summary.md`.
+Saved X posts and web pages you won't get round to reading: put their links in a file, run one command, read one `summary.md`. The file can be the vault's `Read later.md`, where each daily brief queues the new posts of the feeds you follow.
 
 Each x.com link is looked up on tweetapi.com with the brief's own key and recognised as one of four kinds. Any other link is a web page, read with [Defuddle](https://github.com/kepano/defuddle), the extractor inside Obsidian Web Clipper: it keeps the page's main text and leaves out the menus, sidebars, ads and comments. Each one is summarized on its own by the hosted model the `XMD_LLM_*` settings name (Venice, as on the VPS). Before the model is called, the run says about what it will cost and what your key can still spend, and waits for Enter. The brief's code is only imported here, never changed.
 
@@ -27,7 +27,7 @@ Once, on the laptop:
    ```
 
    This puts Defuddle, at the version `package.json` pins, in `readlater\node_modules`, which git ignores. A file with web links stops before any call when either is missing, and says which. A file with only x.com links needs neither. To move to a newer Defuddle, change its version in `package.json` and run `npm install` again.
-4. **Your list.** Nothing to do: the first run makes `readlater\links.md` and asks you to paste your links in it.
+4. **Your list.** To work from the vault's `Read later.md` (where the brief's feed posts are queued, [docs/usage.md](../docs/usage.md#feeds)), name it in `.env`: `XMD_READLATER_FILE="<VAULT>\Read later.md"`. Otherwise nothing to do: the first run makes `readlater\links.md` and asks you to paste your links in it. readlater never makes, edits or empties `Read later.md`; a missing one is an error.
 
 ## Use
 
@@ -46,10 +46,11 @@ Enter to summarize, s to stop:
 
 Enter goes on. `s`, or any other answer, stops: nothing is sent to the model and nothing is written. Then it prints one line per summary as the model writes it, what Venice actually counted (`used 61,044 tokens in, 2,552 out ≈ 1.17¢`), and the path of the file it wrote: `readlater\summaries\<date>-<time>-summary.md`, in the clock of `timezone:` in `sources.yaml`. A run never replaces an earlier summary.
 
-- `python readlater\summarize.py other.md` reads another file.
+- `python readlater\summarize.py other.md` reads another file. Without one it reads `XMD_READLATER_FILE` (the shell's, else `.env`'s), else `readlater\links.md`.
+- `python readlater\summarize.py --again` summarizes again the links an earlier run did.
 - `python readlater\summarize.py --dry-run` looks the links up, reads the web pages and says what each one is (Article, thread of N tweets, long post, post, web page) and how long, how many tweetapi.com calls that took, and (with the model settings in `.env`) the estimate and balance line. It asks nothing, the model is not called and nothing is written.
 
-Every run summarizes every link in the file, so remove the ones you have read, or start a new file.
+A link is summarized once. After each run, the links that got a summary are remembered in `readlater\.summarized.jsonl` (git ignores it): the next run leaves them out and says how many (`--again` takes them back). A link that failed, and every link of a `--dry-run` or of a run stopped at the question, is tried again next time. A ticked task (`- [x] ...`, or any mark in the box but a space) is left out too: tick what you have read, in Obsidian.
 
 **The links file** needs nothing but the links, pasted one per line: you never say what kind of link it is.
 - An x.com link is looked up and its type found from what X holds. A post that carries an Article is an X Article. One whose author replied to it (or that answers its own author) is a thread when the chain has two tweets or more. A single tweet is a long post over 280 characters, a post otherwise. Links copied from the app (`?s=20` and the like), twitter.com and mobile links, and markdown links all work. An `x.com/i/article/...` link names the Article but not its post, which is what can be looked up: use the link of the post that shares the Article.
@@ -108,4 +109,4 @@ The estimate counts 1.4 tokens a word (`TOKENS_PER_WORD`) and 700 tokens a reply
 | `package.json`, `package-lock.json` | Defuddle's pinned version, for `npm install` |
 | `links.example.md` | An example list |
 | `tests/test_readlater.py` | Offline tests (`python -m pytest readlater/tests`; the full suite runs them too) |
-| `links.md`, `summaries/`, `node_modules/` | Your list, the summaries and Defuddle: git ignores them |
+| `links.md`, `summaries/`, `node_modules/`, `.summarized.jsonl` | Your list, the summaries, Defuddle, and what earlier runs summarized: git ignores them |

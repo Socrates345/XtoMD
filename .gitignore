@@ -3,6 +3,7 @@ sources.yaml
 sources/
 sources/*
 xmd.db
+feeds.db
 # SQLite journals (xmd.db-journal, -wal, -shm) left behind by a killed run
 *.db-*
 digests/
@@ -27,4 +28,5 @@ scripts/results_on_current_gpu.md
 
 readlater/node_modules/*
 readlater/summaries/*
+readlater/.summarized.jsonl
 old-xmd.db

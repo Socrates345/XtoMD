@@ -26,7 +26,7 @@ Placeholders used below: `VPS_ADDRESS` (the server's IP or name), `REPO_URL` (th
 **0.1 Check the laptop still works.** The update tightened the JSON schemas every model is given, LM Studio included:
 
 ```powershell
-python scripts\run_headless.py --smoke
+python extras\run_headless.py --smoke
 ```
 
 **Check:** three `OK` lines, as before the update.
@@ -121,6 +121,7 @@ Then copy your configuration over. It is git-ignored, so the clone does not have
 scp sources.yaml xmd@VPS_ADDRESS:XtoMD/
 scp -r sources xmd@VPS_ADDRESS:XtoMD/
 scp xmd.db xmd@VPS_ADDRESS:XtoMD/         # optional: brings 14 days of history, so "Louder than usual" works from day one
+scp feeds.db xmd@VPS_ADDRESS:XtoMD/       # optional, if the laptop follows feeds: what they already announced stays said
 ```
 
 Leave `storage:` and `digest_dir:` in `sources.yaml` at their defaults: the daily run may write inside the repo only.
@@ -204,9 +205,9 @@ cd XtoMD
 bash deploy/termux/setup.sh
 ```
 
-`setup.sh` installs SSH, asks Android for access to your files (allow it), creates the five buttons and creates the phone's `.env`. It installs no Python and asks for no key: a button only sends a request, and the brief is made on the VPS with the VPS's `.env` (the phone's own is a separate file, see [remote.md](remote.md#how-it-works)). It is safe to run again.
+`setup.sh` installs SSH, asks Android for access to your files (allow it), creates the six buttons and creates the phone's `.env`. It installs no Python and asks for no key: a button only sends a request, and the brief is made on the VPS with the VPS's `.env` (the phone's own is a separate file, see [remote.md](remote.md#how-it-works)). It is safe to run again.
 
-**Check:** it lists five names, the buttons [remote.md](remote.md#commands) describes, and then says `done.`; under "access to the phone's files" it says `ok: briefs go to Documents/xmd-briefs` (or to the folder `.env` names). If Android showed no question, access had been given before: the script then says `already allowed`.
+**Check:** it lists six names, the buttons [remote.md](remote.md#commands) describes, and then says `done.`; under "access to the phone's files" it says `ok: briefs go to Documents/xmd-briefs` (or to the folder `.env` names). If Android showed no question, access had been given before: the script then says `already allowed`.
 
 To check the install again at any time, run the script again (`cd ~/XtoMD && bash deploy/termux/setup.sh`): it changes nothing that is already in place and stops with a message at the first thing that is missing.
 
@@ -311,6 +312,43 @@ The phone shows a notification when the VPS has made a brief, or when a run fail
 
 **Check**, on the VPS: `curl -d "it works" https://ntfy.sh/THE_NAME`, and the phone shows `it works`. (`curl: command not found` on a VPS set up before this step existed: `apt -y install curl` as root.) From then on, each brief comes with **XtoMD: brief ready**. To see one now, `systemctl start --no-block xmd-brief.service` as root: that makes a real brief, in a few minutes.
 
+### 3.6 The settings page
+
+A page in the phone's browser with the last fetch, the next brief, **Run now**, and who you follow (what it does: [usage.md](usage.md#the-settings-page)). It has a key of its own, which can reach the page and nothing else.
+
+1. **On the VPS, as `xmd`**, the page's extra: `cd ~/XtoMD && .venv/bin/pip install -e '.[ui]'`.
+2. **In Termux**, the key and its name (the same three commands as in step 3.3, for a second key):
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/id_xmd_ui -N ""
+   cat >> ~/.ssh/config <<'EOF'
+   Host xmd-vps-ui
+       HostName VPS_ADDRESS
+       User xmd
+       IdentityFile ~/.ssh/id_xmd_ui
+       IdentitiesOnly yes
+   EOF
+   cat ~/.ssh/id_xmd_ui.pub
+   ```
+
+3. **On the VPS, as `xmd`**, add that public key with the prefix that restricts it, on one line:
+
+   ```bash
+   printf '\n%s\n' 'restrict,port-forwarding,permitopen="127.0.0.1:8787",command="bash /home/xmd/XtoMD/deploy/vps/ui-entry.sh" PASTE_THE_UI_PUBLIC_KEY_LINE_HERE' >> ~/.ssh/authorized_keys
+   ```
+
+   `restrict` takes everything away, `port-forwarding` gives back forwarding, and `permitopen` allows only the page's own address. The key runs `ui-entry.sh` whatever it asks for.
+4. **In Termux**, `cd ~/XtoMD && bash deploy/termux/setup.sh` again: it adds the sixth button, `open-settings-ui`.
+
+**Check:**
+
+```bash
+ssh xmd-vps-ui ls          # in Termux: refused, "this key opens the settings page and does nothing else"
+systemctl show xmd-brief.timer -P NextElapseUSecRealtime    # on the VPS, as xmd: the next run, which the page shows
+```
+
+Then tap `open-settings-ui`: the terminal says `opening the page in the browser`, and the browser shows the page. Keep the terminal open while you use it; closing it stops the page. A second tap while one is open says `the UI is already open in another session`.
+
 ## 4. The phone alone (optional)
 
 For a brief with no VPS involved. Only the model call leaves the phone.
@@ -354,7 +392,8 @@ The second line writes the script the job runs. It stays outside `~/.shortcuts`,
 ## Done: what a day looks like
 
 - At the hour set in `OnCalendar=` (`xmd-brief.timer`), the VPS makes the brief by itself, and the phone shows **XtoMD: brief ready** (or **the run failed**: then `generate-since-last-brief`).
-- When you want to read: tap `download-latest-daily-brief`, then open the file from `Documents/xmd-briefs`; set up for the vault, tap `verify-downloaded-briefs`, press Enter, and read it in `_sync_playground/2_verified`.
+- When you want to read: tap `download-latest-daily-brief`, then open the file from `Documents/xmd-briefs`; set up for the vault, tap `verify-downloaded-briefs`, press Enter, and read it in `_sync_playground/2_verified`, where the new feed posts are now at the end of `Read later.md`.
+- When you want to see what was fetched, or follow someone new: `open-settings-ui`.
 - When you want one now, or shorter: `generate-last-24h-brief` or `generate-last-24h-brief-keep30` (30% of the day) (after a missed daily run, `generate-since-last-brief`). It takes several minutes. If the phone loses the connection meanwhile, the VPS finishes the brief anyway: tap `download-latest-daily-brief` a little later.
 - If the VPS is down: `bash deploy/termux/phone.sh 24h`, once part 4 is done.
 - At home, the laptop works as before. Its briefs and the VPS's are independent.

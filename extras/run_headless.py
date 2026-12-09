@@ -2,9 +2,9 @@
 server and loads the model with LM Studio's own `lms` CLI, runs the pipeline, then unloads the model
 and stops the server again -- even if the pipeline fails or the run is interrupted.
 
-    python scripts\\run_headless.py --smoke                      # ~1 minute sanity check, no brief written
-    python scripts\\run_headless.py --24h                        # a real brief; LM Studio's window is never opened
-    python scripts\\run_headless.py --since-last-run --no-fetch  # any make_brief.py flag is passed through
+    python extras\\run_headless.py --smoke                      # ~1 minute sanity check, no brief written
+    python extras\\run_headless.py --24h                        # a real brief; LM Studio's window is never opened
+    python extras\\run_headless.py --since-last-run --no-fetch  # any make_brief.py flag is passed through
 
 Needs `lms` on PATH (it ships with the LM Studio desktop app; run the app at least once
 first) and Thinking already unticked once for the model in the app (README, LM Studio
@@ -28,8 +28,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run from a checkout, installed or not
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))  # the pipeline scripts it drives
 
-import make_brief  # noqa: E402  (the scripts next to this one)
+import make_brief  # noqa: E402  (scripts/, the daily pipeline)
 import run_system  # noqa: E402
 import smoke_engine  # noqa: E402
 from xmd.summary.engine import API_KEY_ENV_VAR, EngineError, list_models  # noqa: E402

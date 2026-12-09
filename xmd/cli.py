@@ -267,7 +267,7 @@ def write_digest(
     image tweets the export leaves out, and finds them again by id). The full
     digest is written at `out_path` only with `full`, the quick digest next to it
     only with `quick`. Which items go in is the caller's business (see `_digest`,
-    or scripts/freeze_export.py).
+    or extras/freeze_export.py).
 
     `fetch_report` is what the last fetch could not do: it ends the full and the quick
     digest, and is kept next to the export (`.fetch.json`) for the brief to end with too.
@@ -396,10 +396,28 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     sub.add_parser("sources", help="list configured sources")
+    try:  # the feeds need feedparser: a checkout updated without `pip install -e .` still makes the X brief
+        from .feeds import cli as feeds_cli
+    except ImportError as exc:
+        feeds_cli = None
+        logging.getLogger("xmd").debug("feeds unavailable: %s", exc)
+    else:
+        feeds_cli.add_parser(sub)
+    p_serve = sub.add_parser("serve", help="the local web page (needs the ui extra): subscriptions, last fetch, next brief")
+    p_serve.add_argument("--port", type=int, default=8787, help="on 127.0.0.1 (default 8787)")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    if args.command == "serve":  # before load_config: the page works without the X key, and says it is missing
+        from .web.serve import serve
+        sys.exit(serve(args.config, args.port))
+    if args.command == "feeds":  # before load_config: the feeds need no X key
+        try:
+            sys.exit(feeds_cli.run(args))
+        except ValueError as exc:
+            sys.exit(f"config error: {exc}")
 
     try:
         config = load_config(args.config)

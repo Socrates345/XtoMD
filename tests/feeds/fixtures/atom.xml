@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Atom Example</title>
+  <link href="https://atom.example.net/"/>
+  <id>urn:uuid:feed</id>
+  <updated>2026-12-09T07:00:00Z</updated>
+  <entry>
+    <title type="html">Rates &amp;amp; &lt;em&gt;markets&lt;/em&gt;</title>
+    <link rel="alternate" href="/posts/rates"/>
+    <id>urn:uuid:rates</id>
+    <updated>2026-12-09T07:00:00Z</updated>
+    <summary>One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone twentytwo</summary>
+  </entry>
+</feed>

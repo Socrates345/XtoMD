@@ -10,7 +10,7 @@ system can be shown to have read the same file.
 The database is copied first and only the copy is opened: xmd.db and `last_digest_at`
 are left alone. It prints counts only, never post text.
 
-    python scripts\\freeze_export.py --from 2026-09-18T16:00 --to 2026-09-19T16:00 --fetched-by 2026-09-19T11:46
+    python extras\\freeze_export.py --from 2026-09-18T16:00 --to 2026-09-19T16:00 --fetched-by 2026-09-19T11:46
 
 Without --fetched-by the window is whatever the database holds now, and a later
 fetch that back-fills it changes the result. Times are UTC. Run it from the repo root so sources.yaml (and the priority and recap

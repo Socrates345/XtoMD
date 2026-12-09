@@ -89,6 +89,7 @@ shortcut generate-last-24h-brief "$repo/deploy/termux/vps.sh" run 24h
 shortcut generate-last-24h-brief-keep30 "$repo/deploy/termux/vps.sh" run 24h 30
 shortcut generate-since-last-brief "$repo/deploy/termux/vps.sh" run since
 shortcut verify-downloaded-briefs "$repo/deploy/termux/verify.sh"
+shortcut open-settings-ui "$repo/deploy/termux/ui.sh"
 
 echo "== settings"
 if [[ ! -f .env ]]; then

@@ -3,6 +3,12 @@
     python readlater\\summarize.py               reads readlater\\links.md
     python readlater\\summarize.py other.md      any .md file with links in it
     python readlater\\summarize.py --dry-run     look the links up and sort them; no model, no file
+    python readlater\\summarize.py --again       summarize again what an earlier run did
+
+The file is the command line's, else XMD_READLATER_FILE (the environment, then .env: the vault's Read later.md,
+where the brief's feed posts are queued), else readlater/links.md. A ticked task (`- [x]`, or any mark but a space)
+is left out, and so is a link an earlier run summarized (readlater/.summarized.jsonl remembers them): the queue is
+never written to.
 
 Each x.com link is looked up on tweetapi.com and sorted: an X Article, a thread (the author's chain of replies to
 themselves, read as one piece), a long post or a post. Any other link is a web page, read with Defuddle down to its
@@ -19,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import logging
 import os
 import re
@@ -36,6 +43,7 @@ sys.path.insert(0, str(REPO))  # run from a checkout, installed or not
 
 import httpx  # noqa: E402
 
+from xmd.core.urls import canonical  # noqa: E402
 from xmd.core.config import (  # noqa: E402
     DEFAULT_TIMEZONE, TWEETAPI_API_KEY_ENV_VAR, Language, _read_yaml, _section, read_language,
 )
@@ -53,6 +61,8 @@ DEFAULT_LINKS = HERE / "links.md"
 LINKS_HEADER = ("Paste x.com links or web page links below, one per line. Each link's type (X Article, thread, long "
                 "post, post, web page) is detected automatically.\n\n")
 SUMMARIES_DIR = HERE / "summaries"
+STATE_NAME = ".summarized.jsonl"  # beside the summaries folder: what earlier runs summarized, one JSON key a line
+QUEUE_ENV_VAR = "XMD_READLATER_FILE"
 PROMPT = HERE / "prompt.md"
 PROMPT_WEB = HERE / "prompt_web.md"  # a web page's: prompt.md stays the X posts' own
 ENV_FILE = REPO / ".env"
@@ -116,6 +126,40 @@ class SetupError(RuntimeError):
 
 
 # --- the links ---------------------------------------------------------------------------------------------------
+
+
+_TASK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]")
+
+
+def unticked(text: str) -> str:
+    """`text` without its done tasks: a task whose box holds anything but a space (`[x]`, `[-]`, `[>]`...) is left
+    out, every other line (an open task, a plain link, a note) stays."""
+    return "\n".join(line for line in text.split("\n") if (m := _TASK.match(line)) is None or m.group(1) == " ")
+
+
+def load_state(path: Path) -> set[str]:
+    """The keys (`x:<post id>`, `web:<canonical link>`) of what earlier runs summarized."""
+    done: set[str] = set()
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                key = json.loads(line).get("key")
+            except (ValueError, AttributeError):
+                continue  # a line cut short by a crash: the rest still counts
+            if isinstance(key, str):
+                done.add(key)
+    return done
+
+
+def save_state(path: Path, keys: list[str], when: datetime) -> None:
+    if keys:
+        with path.open("a", encoding="utf-8", newline="\n") as out:
+            for key in keys:
+                out.write(json.dumps({"key": key, "at": when.isoformat(timespec="seconds")}) + "\n")
+
+
+def web_key(url: str) -> str:
+    return f"web:{canonical(url) or url}"
 
 
 def parse_links(text: str) -> tuple[list[str], list[str]]:
@@ -1200,10 +1244,19 @@ class _NotTheFollowList(logging.Filter):
         return not record.getMessage().startswith("the model server ")
 
 
+def queue_path(argument: str | None, env_path: Path = ENV_FILE) -> Path:
+    """The file to read: the command line's, else XMD_READLATER_FILE (the environment's, then .env's), else
+    links.md."""
+    if argument:
+        return Path(argument)
+    named = setting(QUEUE_ENV_VAR, read_env_file(env_path))
+    return Path(named).expanduser() if named else DEFAULT_LINKS
+
+
 def run(
     links_path: Path, dry_run: bool = False, say=print, *, config: Path = CONFIG, env_path: Path = ENV_FILE,
     out_dir: Path = SUMMARIES_DIR, get=_get, make_engine=Engine, now: datetime | None = None, read=None,
-    venice=venice_get, ask=input,
+    venice=venice_get, ask=input, again: bool = False, state_path: Path | None = None,
 ) -> int:
     if not links_path.is_file():
         if links_path.resolve() != DEFAULT_LINKS.resolve():
@@ -1211,11 +1264,23 @@ def run(
         links_path.write_text(LINKS_HEADER, encoding="utf-8")  # the first run: nothing to copy by hand
         raise SetupError(f"made {links_path}: paste your x.com links in it (or any web page's), one per line, and run "
                          "this again")
-    text = links_path.read_text(encoding="utf-8-sig")
+    text = unticked(links_path.read_text(encoding="utf-8-sig"))
     ids, article_ids = parse_links(text)
     urls = parse_web_links(text)
     if not ids and not article_ids and not urls:
         raise SetupError(f"no x.com post links or web links in {links_path}: paste them in, one per line")
+    state_path = state_path or out_dir.parent / STATE_NAME
+    done = set() if again else load_state(state_path)
+    fresh_ids = [i for i in ids if f"x:{i}" not in done]
+    fresh_urls = [u for u in urls if web_key(u) not in done]
+    skipped = len(ids) - len(fresh_ids) + len(urls) - len(fresh_urls)
+    if skipped:
+        say(f"{_count(skipped, 'link')} in {links_path.name} summarized by an earlier run, left out (--again: "
+            "summarize them again)")
+    ids, urls = fresh_ids, fresh_urls
+    if not ids and not article_ids and not urls:
+        say("nothing new to summarize")
+        return 0
     on_x = bool(ids or article_ids)
     env_file = read_env_file(env_path)
     x = x_settings(config, env_file, need_key=on_x)
@@ -1304,6 +1369,15 @@ def run(
     out_dir.mkdir(parents=True, exist_ok=True)
     path = output_path(out_dir, when)
     path.write_text(render(entries, missing, article_ids, when), encoding="utf-8", newline="\n")
+    # remembered only now the summary is written: what failed, or a run that stopped before, is tried again next time
+    summarized = {str(t.get("id")) for e in entries if e.kind != WEB and (e.summary or e.as_posted) for t in e.tweets}
+    keys = [web_key(e.url) for e in entries if e.kind == WEB and (e.summary or e.as_posted)]
+    for tweet_id in ids:
+        tweet = found.get(tweet_id) or {}
+        own = tweet["retweetedTweet"] if isinstance(tweet.get("retweetedTweet"), dict) else tweet
+        if str(own.get("id")) in summarized:
+            keys.append(f"x:{tweet_id}")
+    save_state(state_path, list(dict.fromkeys(keys)), when)
     failed = sum(1 for e in entries if not (e.summary or e.as_posted))
     try:
         shown = path.relative_to(Path.cwd())  # readlater\summaries\... from the repo root
@@ -1317,14 +1391,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Summarize the x.com posts and web pages linked in a .md file into one summary.md "
                     "(readlater/README.md).")
-    ap.add_argument("links", nargs="?", default=str(DEFAULT_LINKS),
-                    help="the .md file with the links (default: readlater/links.md)")
+    ap.add_argument("links", nargs="?", default=None,
+                    help=f"the .md file with the links (default: ${QUEUE_ENV_VAR}, from the environment or .env, else "
+                         "readlater/links.md)")
+    ap.add_argument("--again", action="store_true",
+                    help="summarize every link again, those an earlier run summarized too")
     ap.add_argument("--dry-run", action="store_true",
                     help="look the links up, read the pages and say what each one is and what the run would cost; "
                          "no model is called and nothing is written")
     args = ap.parse_args(argv)
     try:
-        return run(Path(args.links), args.dry_run)
+        return run(queue_path(args.links), args.dry_run, again=args.again)
     except SetupError as exc:
         print(f"readlater: {exc}", file=sys.stderr)
         return 2

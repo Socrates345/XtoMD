@@ -1,0 +1,32 @@
+:root { --bg: #f7f6f3; --card: #fff; --ink: #1d1d1f; --dim: #6e6e73; --line: #e3e1dc; --ok: #1f7a3a; --bad: #b3261e; --accent: #2b59c3; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #141416; --card: #1e1e21; --ink: #ececef; --dim: #9a9aa1; --line: #2e2e33; --ok: #5cc27a; --bad: #ff7b72; --accent: #7aa2ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 1.25rem; }
+header h1 { margin: 0; font-size: 1.6rem; }
+.tagline { margin: .2rem 0 1.25rem; color: var(--dim); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
+h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .9rem; margin: 0 0 .8rem; }
+dt { color: var(--dim); }
+dd { margin: 0; overflow-wrap: anywhere; }
+dd ul { margin: 0; padding-left: 1.1rem; }
+.list { list-style: none; margin: 0 0 .8rem; padding: 0; }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.list li.group { color: var(--dim); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; border-bottom: none; padding-top: .8rem; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0; }
+form { margin: 0; }
+input { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 0; }
+button { font: inherit; padding: .45rem .9rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+button.small { padding: .2rem .6rem; font-size: .85rem; background: transparent; color: var(--dim); border: 1px solid var(--line); }
+button:disabled { opacity: .5; cursor: default; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .6rem; font-size: .85rem; }
+.dim { color: var(--dim); font-size: .9rem; }
+.ok { color: var(--ok); }
+.bad { color: var(--bad); }
+.note { padding: .6rem .8rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+.note.ok { border-color: var(--ok); }
+.note.bad { border-color: var(--bad); }
