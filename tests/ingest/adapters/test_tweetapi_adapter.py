@@ -336,6 +336,59 @@ def test_falls_back_to_newest_when_everything_is_stale(monkeypatch):
     assert [i.title for i in items] == ["stale tweet"]  # kept anyway: fallback_latest default
 
 
+def _tweet(tweet_id: str, text: str, hours_ago: float) -> dict:
+    created = datetime.now(timezone.utc) - timedelta(hours=hours_ago)
+    return {"id": tweet_id, "text": text, "createdAt": created.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "author": {"username": "someone"}}
+
+
+def _fetch_first_page(monkeypatch, tweets: list[dict]) -> list[str]:
+    _fake_calls(monkeypatch, [_by_username(), _tweets_page(tweets)])
+    items = tweetapi_adapter.fetch(
+        Source("@someone", "twitterapi", handle="someone"), api_key="k", max_age_hours=48
+    )
+    return [i.title for i in items]
+
+
+def test_an_old_pinned_tweet_first_does_not_end_the_fetch(monkeypatch):
+    # seen live from 2026-12-04: the pinned tweet comes first, however old
+    titles = _fetch_first_page(monkeypatch, [
+        _tweet("1", "pinned long ago", 24 * 60),
+        _tweet("2", "newest", 1),
+        _tweet("3", "earlier today", 5),
+        _tweet("4", "too old", 100),
+    ])
+    assert titles == ["newest", "earlier today"]
+
+
+def test_an_old_pinned_tweet_is_not_the_fallback_of_a_quiet_account(monkeypatch):
+    titles = _fetch_first_page(monkeypatch, [
+        _tweet("1", "pinned long ago", 24 * 60),
+        _tweet("2", "last post", 100),
+    ])
+    assert titles == ["last post"]
+
+
+def test_a_pinned_tweet_inside_the_window_is_kept(monkeypatch):
+    titles = _fetch_first_page(monkeypatch, [
+        _tweet("1", "pinned this morning", 6),
+        _tweet("2", "newest", 1),
+    ])
+    assert titles == ["pinned this morning", "newest"]
+
+
+def test_pinned_tweets_are_only_looked_for_on_the_first_page(monkeypatch):
+    _fake_calls(monkeypatch, [
+        _by_username(),
+        _tweets_page([_tweet("1", "newest", 1), _tweet("2", "older", 2)], next_cursor="p2"),
+        _tweets_page([_tweet("3", "too old", 100), _tweet("4", "fresh, out of order", 3)]),
+    ])
+    items = tweetapi_adapter.fetch(
+        Source("@someone", "twitterapi", handle="someone"), api_key="k", max_age_hours=48
+    )
+    assert [i.title for i in items] == ["newest", "older"]
+
+
 def test_missing_api_key_raises():
     with pytest.raises(ValueError, match="XMD_TWEETAPI_KEY"):
         tweetapi_adapter.fetch(Source("@someone", "twitterapi", handle="someone"), api_key="")

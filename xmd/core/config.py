@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 import yaml
 
+from .tiers import ACCOUNT_LEVEL
+
 log = logging.getLogger("xmd")
 
 X_API_KEY_ENV_VAR = "XMD_TWITTERAPI_KEY"
@@ -75,6 +77,7 @@ class Source:
     only: tuple[str, ...] = ()  # `only: a, b`: of its tweets, just those with one of these keywords are kept
     hide: tuple[str, ...] = ()  # `hide: a, b`: its tweets with one of these keywords are dropped
     ads: bool = True  # `ads:off`, its own or its group's: the model reads its posts at brief time and hides the ads
+    level: str = ""  # `level:high|normal|low` on its own line: how much of its posts the brief keeps ("" = its group's)
 
 
 @dataclass
@@ -86,7 +89,7 @@ class Config:
     drop_replies: bool = True  # quality filter: exclude X replies
     block_keywords: list[str] = field(default_factory=list)
     recap_groups: frozenset[str] = frozenset()  # groups marked `recap:on` in sources/x.md (lowercased)
-    group_levels: dict[str, str] = field(default_factory=dict)  # group (lowercased) -> "high" | "low"; absent = normal
+    group_levels: dict[str, str] = field(default_factory=dict)  # group (lowercased) -> "high" | "low", and accounts' own (see _levels)
     snippet_chars: int = 140  # quick digest: length of a regular post's one-liner
     retweet_chars: int = 100  # quick digest: length of a plain retweet's one-liner
     media_chars: int = 500  # quick digest: length cap on image tweets, which are kept nearly whole
@@ -117,7 +120,7 @@ IMAGES = "images"  # a handle or a group: `off` = its tweets are kept as text, t
 ONLY = "only"  # a handle or a group: keep only the tweets with one of these keywords
 HIDE = "hide"  # a handle or a group: drop the tweets with one of these keywords
 ADS = "ads"  # a handle or a group: `off` = the brief hides its ads, found by the model (xmd/summary/ads.py)
-LEVEL = "level"  # a group: how much of it the brief keeps
+LEVEL = "level"  # a group or a handle: how much of it the brief keeps (a handle's wins over its group's)
 RECAP = "recap"  # a group: `on` = only worth its overall picture
 # what a group header may say about its importance; "normal" (also written medium or regular) is the default
 LEVEL_WORDS = {"high": "high", "low": "low", "normal": "normal", "medium": "normal", "regular": "normal"}
@@ -130,7 +133,7 @@ _VALUES: dict[str, dict] = {
     RECAP: {"on": True, "off": False},
     LEVEL: LEVEL_WORDS,
 }
-_HANDLE_VARIABLES = (NAME, PRIORITY, REPOSTS, IMAGES, ONLY, HIDE, ADS)
+_HANDLE_VARIABLES = (NAME, PRIORITY, REPOSTS, IMAGES, ONLY, HIDE, ADS, LEVEL)
 _GROUP_VARIABLES = (LEVEL, RECAP, REPOSTS, IMAGES, ONLY, HIDE, ADS)
 # how a list written before `variable:value` said the same things, with a bare word in a field: still read. These
 # are the old words, not the ones above: renaming a variable or a value leaves them alone
@@ -216,6 +219,8 @@ def source_options(source: Source) -> list[str]:
     if not source.images:
         said.append(f"{IMAGES}:{word(IMAGES, False)}")
     said += [f"{variable}:{', '.join(words)}" for variable, words in ((ONLY, source.only), (HIDE, source.hide)) if words]
+    if source.level:
+        said.append(f"{LEVEL}:{source.level}")
     return said + ([f"{ADS}:{word(ADS, False)}"] if not source.ads else [])
 
 
@@ -231,7 +236,8 @@ def _read_md_list(path: Path) -> list[dict]:
     - `level:high` or `level:low` on a header says how much of the group the LLM brief keeps: a
       high group gets more detail, a low one is condensed harder; no level means normal.
       A recap group is always the lowest, so a level written on it (`## chat | recap:on | level:low`)
-      is accepted and means nothing.
+      is accepted and means nothing. On a handle, `level:` is that account's own and wins over its
+      group's (`level:normal` too, in a high or low group); in a recap group it means nothing either.
     - `priority:high` on a handle marks a high-priority source: its items sort first within
       their section, ahead of non-priority sources. `reposts:off`, `images:off`, `only: a, b`
       and `hide: a, b` are a source's filters (see Source, and ingest/filters.py); `ads:off` is
@@ -276,16 +282,23 @@ def _read_md_list(path: Path) -> list[dict]:
             "images": said.get(IMAGES, of_group.get(IMAGES, True)),
             "only": of_group.get(ONLY, ()) + said.get(ONLY, ()), "hide": of_group.get(HIDE, ()) + said.get(HIDE, ()),
             "recap": of_group.get(RECAP, False), "level": of_group.get(LEVEL, "normal"),
+            "own_level": said.get(LEVEL, ""),
         })
     return entries
 
 
 def _levels(entries: list[dict]) -> dict[str, str]:
-    return {e["group"]: e["level"] for e in entries if e["group"] and e["level"] != "normal" and not e["recap"]}
+    """{group: level} for the groups that state one other than normal, and {ACCOUNT_LEVEL + name: level} for the
+    accounts that state their own (normal too: it overrides a high or low group). A recap group has no level, nor
+    have its accounts. Read with tiers.level_of."""
+    levels = {e["group"]: e["level"] for e in entries if e["group"] and e["level"] != "normal" and not e["recap"]}
+    levels.update({ACCOUNT_LEVEL + _display_name(e): e["own_level"] for e in entries
+                   if e["own_level"] and not e["recap"]})
+    return levels
 
 
 def read_group_levels(x_md: Path) -> dict[str, str]:
-    """{group: "high" | "low"} from a sources/x.md, for the groups that state a level. Nothing else is
+    """The levels a sources/x.md states, its groups' and its accounts' own (see _levels). Nothing else is
     taken out of the file, so the brief can read its groups without loading the whole config."""
     return _levels(_read_md_list(Path(x_md)))
 
@@ -423,7 +436,7 @@ def load_config(path: str | Path = "sources.yaml") -> Config:
             name=_display_name(entry), type="twitterapi",
             handle=handle, platform="x", group=entry["group"],
             priority=entry["priority"], reposts=entry["reposts"], images=entry["images"], only=entry["only"],
-            hide=entry["hide"], ads=entry["ads"],
+            hide=entry["hide"], ads=entry["ads"], level=entry["own_level"],
         ))
     if not sources:
         raise ValueError(f"no sources found — add handles to {x_md}")

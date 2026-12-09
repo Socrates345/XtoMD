@@ -11,6 +11,7 @@
 //   only:a, b         keeps only its tweets with one of these keywords
 //   hide:a, b         drops its tweets with one of these keywords
 //   ads:off           the brief hides its ads, found by the model (default: on)
+//   level:low         how much of its tweets the brief keeps, instead of its group's level
 // After a "## group" header, which splits the handles into sections:
 //   level:high        how much of the group the brief keeps: high, normal or low (default: normal)
 //   recap:on          a group only worth its overall picture, its image tweets still shown whole;

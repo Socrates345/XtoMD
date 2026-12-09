@@ -220,6 +220,20 @@ def test_the_target_follows_the_level_and_no_levels_means_everything_is_normal()
     assert only.level == "normal" and len(only.posts) == 3
 
 
+def test_an_account_s_own_level_wins_over_its_group_s():
+    posts = [Post(1, "X", REGULAR, "@a one", 100, "news", "@a"), Post(2, "X", REGULAR, "@b two", 100, "news", "@b"),
+             Post(3, "X", REGULAR, "@c three", 100, "", "@c")]
+    levels = {"news": "high", "account:@a": "low", "account:@c": "high"}
+    high, low = make_chunks(posts, [], {REGULAR: 0.4, RETWEET: 0.4, RECAP: 0.4}, levels=levels)
+    assert ([p.n for p in high.posts], [p.n for p in low.posts]) == ([2, 3], [1])
+    assert (high.target_words, low.target_words) == (120, 20)  # 200 words x 0.4 x 1.5, 100 x 0.4 x 0.5
+
+
+def test_parse_reads_each_post_s_account_for_its_level():
+    posts, _ = _parsed([_post(1, source="Frank Wire"), _post(2, source="@b")])
+    assert sorted((p.n, p.source) for p in posts) == [(1, "@b"), (2, "Frank Wire")]  # the export sorts by account
+
+
 def test_the_recap_group_ignores_levels_so_a_low_written_on_it_cannot_shrink_it():
     posts = [_p(1, RECAP, "X / chat", group="chat", words=100), _p(2, RECAP, "X / chat", group="chat", words=100)]
     (chunk,) = make_chunks(posts, [], {REGULAR: 0.1, RETWEET: 0.1, RECAP: 0.1}, levels={"chat": "low"})

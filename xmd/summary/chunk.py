@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from itertools import groupby
 
 from ..digest.export import _BANDS
-from ..core.tiers import RECAP, REGULAR, RETWEET
+from ..core.tiers import RECAP, REGULAR, RETWEET, level_of
 
 BAND = dict(_BANDS)  # tier -> the export's heading for it ("retweet" -> "retweets")
 TIER_ORDER = (REGULAR, RETWEET, RECAP)
@@ -97,6 +97,7 @@ class Post:
     text: str  # what follows "[n] " in the export: "@source RT@x ..." as the model sees it
     words: int  # full-text words, before the export clipped the line
     group: str = ""  # the sources/x.md group ("" = none), lowercased
+    source: str = ""  # the account, by the name its posts carry (`name:`, else @handle): for its own `level:`
 
     @property
     def line(self) -> str:
@@ -187,7 +188,7 @@ def parse_export(text: str, mapping: dict[str, dict]) -> tuple[list[Post], list[
             raise ValueError(f"post [{n}] is in the export but not in its map")
         # a post that is only a URL really has 0 words; only an old map without the key falls back to the line
         words = entry["words"] if "words" in entry else len(body.split())
-        posts.append(Post(n, section, entry["tier"], body, words, entry.get("group") or ""))
+        posts.append(Post(n, section, entry["tier"], body, words, entry.get("group") or "", entry.get("source") or ""))
     return posts, repeated
 
 
@@ -200,8 +201,8 @@ def make_chunks(
     levels: dict[str, str] | None = None,
 ) -> list[Chunk]:
     """Chunks in reading order: regular, then retweets, then recap; within a tier, the most important
-    level first. `ratios` is a tier -> share-of-full-words map (see tier_shares) and `levels` a
-    group -> "high" | "low" map (see config.read_group_levels); together they set each chunk's target.
+    level first. `ratios` is a tier -> share-of-full-words map (see tier_shares) and `levels` the groups' and
+    accounts' levels (see config.read_group_levels, tiers.level_of); together they set each chunk's target.
 
     A plain retweet of a story several accounts posted is not just a retweet: it is briefed as a
     regular post, so the story keeps its own line."""
@@ -213,7 +214,7 @@ def make_chunks(
     for tier in TIER_ORDER:
         made = 0
         for level in (("normal",) if tier == RECAP else LEVEL_ORDER):
-            mine = [p for p in posts if p.tier == tier and (tier == RECAP or levels.get(p.group, "normal") == level)]
+            mine = [p for p in posts if p.tier == tier and (tier == RECAP or level_of(levels, p.group, p.source) == level)]
             # a recap group's picture is its own; the other tiers are one stream across sections
             streams = [list(run) for _, run in groupby(mine, key=lambda p: p.section)] if tier == RECAP else [mine]
             for part in (part for stream in streams for part in _pack(stream, budget)):

@@ -187,7 +187,7 @@ def test_a_field_that_is_no_variable_is_warned_about_not_silently_ignored(tmp_pa
     carol = cfg.sources[0]
     assert (carol.name, carol.priority) == ("Carol", False)
     assert ("unknown option 'priorty:high' on @carol is ignored"
-            " (use name:, priority:, reposts:, images:, only:, hide:, ads:)" in caplog.text)
+            " (use name:, priority:, reposts:, images:, only:, hide:, ads:, level:)" in caplog.text)
     assert "dave" not in caplog.text  # and a correct line says nothing
 
 
@@ -503,6 +503,37 @@ def test_a_recap_group_has_no_level_and_the_first_level_named_wins(tmp_path):
     x_md = "## chat | recap | low\nana\n## both | low | high\nbo\n"  # the header the user actually wrote
     cfg = load_config(_setup(tmp_path, x_md=x_md))
     assert cfg.group_levels == {"both": "low"} and cfg.recap_groups == frozenset({"chat"})
+
+
+def test_a_handle_can_carry_its_own_level_which_is_never_taken_for_its_name(tmp_path, caplog):
+    from xmd.core.config import source_options
+
+    x_md = (
+        "## news | level:high\n"
+        "alice | level:low\n"
+        "bob | name:Bob B | level:normal\n"
+        "carol\n"
+        "## chat | recap:on\n"
+        "dave | level:high\n"
+        "## rest\n"
+        "erin | LEVEL:High\n"
+    )
+    with caplog.at_level("WARNING", logger="xmd"):
+        cfg = load_config(_setup(tmp_path, x_md=x_md))
+    assert [s.name for s in cfg.sources] == ["@alice", "Bob B", "@carol", "@dave", "@erin"]  # not "level:low"
+    assert cfg.group_levels == {
+        "news": "high", "account:@alice": "low", "account:Bob B": "normal", "account:@erin": "high",
+    }  # a recap group's handles have no level either
+    assert read_group_levels(tmp_path / "sources" / "x.md") == cfg.group_levels
+    assert source_options(cfg.sources[0]) == ["level:low"] and source_options(cfg.sources[2]) == []
+    assert caplog.text == ""
+
+
+def test_an_unknown_level_on_a_handle_is_warned_about_not_taken_for_its_name(tmp_path, caplog):
+    with caplog.at_level("WARNING", logger="xmd"):
+        cfg = load_config(_setup(tmp_path, x_md="alice | level:lwo\n"))
+    assert (cfg.sources[0].name, cfg.group_levels) == ("@alice", {})
+    assert "unknown value 'lwo' for `level:` on @alice is ignored" in caplog.text
 
 
 def test_no_levels_by_default(tmp_path):

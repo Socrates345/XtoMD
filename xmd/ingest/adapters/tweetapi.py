@@ -195,6 +195,20 @@ def _published(tweet: dict) -> datetime | None:
     return None
 
 
+def _without_pinned(tweets: list[dict], cutoff: datetime | None) -> list[dict]:
+    """A first page without the account's old pinned tweet. From 2026-12-04, tweetapi.com puts the pinned tweet
+    ahead of the newest ones, however old it is: read as the newest, it ended the fetch at the age cutoff, and an
+    account that had pinned an old tweet brought back only that one (126 of ~200 active accounts went silent).
+    It is known by its place: first, yet older than the tweet after it. Older than `cutoff` it is left out, not
+    kept as a fallback either: it says nothing new. Inside the window it stays, as any new tweet would."""
+    if len(tweets) < 2:
+        return tweets
+    first, second = _published(tweets[0]), _published(tweets[1])
+    if first and second and first < second and (cutoff is None or first < cutoff):
+        return tweets[1:]
+    return tweets
+
+
 def _url(tweet: dict, handle: str) -> str:
     explicit = tweet.get("url")
     if explicit:
@@ -304,6 +318,8 @@ def fetch(
             raise
 
         tweets = data.get("data") or []
+        if pages == 1:
+            tweets = _without_pinned(tweets, cutoff)
         past_cutoff = False
         for tweet in tweets:
             url = _url(tweet, source.handle)

@@ -101,7 +101,7 @@ Run all commands from the repo root. `--config` and `--version` go before the su
 | `only` | handle, group | keywords, e.g. `only:airdrop, points` | Keeps only the tweets that have one of them. |
 | `hide` | handle, group | keywords | Drops the tweets that have one of them. |
 | `ads` | handle, group | `on` (default), `off` | `off`: the model reads its posts when the brief is made and hides the ads. |
-| `level` | group | `high`, `normal` (default), `low` | How much of the group the brief keeps. |
+| `level` | handle, group | `high`, `normal` (default), `low` | How much of the group, or of the account, the brief keeps. |
 | `recap` | group | `on`, `off` (default) | `on`: a group only worth its overall picture. |
 
 - `priority:high`: the source's tweets sort first in their section, stay whole in the quick digest and appear in full under **★ Priority** in the brief. Also applies, unmarked, to a tweet from someone who hadn't posted in over 15 days, including someone with no earlier post left in your database: they have been silent at least since its oldest fetch. So does the first tweet of a handle you just added (it can't be told from a silent one), but not in a database whose oldest fetch is too recent to tell, as after a fresh install.
@@ -111,7 +111,7 @@ Run all commands from the repo root. `--config` and `--version` go before the su
 - Repeats, with no variable: `xmd fetch` also drops a tweet its account already posted: the same words (links to X itself left out), and for a tweet with pictures the same pictures, byte for byte (a disclaimer image posted every day, say). Once in a fetch it is counted as a duplicate, already stored as a repeat. The first copy still shows, and again once the database has forgotten it (`KEEP_DAYS` in `xmd/core/store.py`); a picture changed at all (a date edited in it) is another picture.
 - `ads:off`: for an account that advertises itself in words that change every time, which no keyword catches. When the brief is made, before the summaries, the model reads each of its posts, pictures included (`prompts/ads.md`): an ad is neither summarized nor shown, and the brief ends with a link to each one hidden, so a wrong call is a click away. On a group it holds for each handle that does not say `ads:on`. Nothing is dropped at fetch: the digests still show the ads, and changing the variable takes effect on the next brief. A tweet with no words (a picture alone) is not judged: the repeat rule above is what catches those.
 - `recap:on`: a group only worth its overall picture. The quick digest collapses it; the brief sorts it into themes (a share of its words set by `THEME_SHARES` in `xmd/summary/chunk.py`, roughly one theme per 5 posts), each saying what its posts say and linking the few it cites (`MAX_THEME_IDS` in `xmd/summary/chunk.py`); the full digest still lists every tweet. Its image tweets are not collapsed: they are shown whole, pictures and text, above the themes (in the quick digest too).
-- `level:high` or `level:low`: ×1.5 or ×0.5 of the usual share. A recap group ignores a level.
+- `level:high` or `level:low`: ×1.5 or ×0.5 of the usual share for the summaries. On a handle it is that account's own and wins over its group's (`level:normal` too, in a high or low group). A recap group ignores a level, its handles' too. Under `--keep`, image tweets get room by their group's level only.
 - A list written the old way still loads: `handle | Display Name | priority`, and `## group | recap` or `| high`.
 
 **`sources.yaml`**: your API keys and settings — see `sources.example.yaml`.

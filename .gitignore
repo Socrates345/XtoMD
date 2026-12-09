@@ -27,3 +27,4 @@ scripts/results_on_current_gpu.md
 
 readlater/node_modules/*
 readlater/summaries/*
+old-xmd.db

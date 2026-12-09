@@ -76,3 +76,14 @@ def tier_of(
     if item.is_pure_retweet:
         return RETWEET
     return REGULAR
+
+
+# The levels map (config.read_group_levels) holds the groups' levels under their names and the accounts' own under
+# this prefix and the name their posts carry (`name:`, else @handle): a group may be named like an account.
+ACCOUNT_LEVEL = "account:"
+
+
+def level_of(levels: dict[str, str], group: str, source: str = "") -> str:
+    """How much of a post the brief keeps: "high", "normal" or "low". Its account's own `level:` wins over its
+    group's; neither said means normal."""
+    return levels.get(ACCOUNT_LEVEL + source) or levels.get(group, "normal")
