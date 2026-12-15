@@ -1,0 +1,162 @@
+"""What the page shows, as one line of JSON: the VPS prints it (deploy/vps/status-entry.sh), the laptop's `xmd serve`
+reads it over SSH and shows it instead of its own state.
+
+The VPS side only reads (read_status opens xmd.db read-only and writes nothing) and needs nothing of the `ui` extra.
+The laptop side trusts nothing it is sent: every field is checked for its type and length, and anything else is
+refused whole (SnapshotError). Keys stay what they are on the page: whether each is set, never a value.
+
+    python -m xmd.web.snapshot [--config sources.yaml]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from ..core.models import FetchReport
+from .sources_edit import Listing
+from .status import KEYS, FeedState, Status, read_status
+
+VERSION = 1
+MAX_LIST = 512 * 1024  # characters of x.md or rss.md
+MAX_FIELD = 2000  # characters of any other string
+MAX_ITEMS = 5000  # feeds, problems, warnings
+
+
+class SnapshotError(ValueError):
+    """The VPS sent something that is not a snapshot of this version: nothing of it is shown."""
+
+
+def _listing(listing: Listing) -> dict:
+    return {"text": listing.text, "newline": listing.newline, "bom": listing.bom, "sha": listing.sha}
+
+
+def to_json(status: Status, made_at: datetime | None = None) -> str:
+    made_at = made_at or datetime.now().astimezone()
+    report = status.x_report
+    return json.dumps({
+        "version": VERSION,
+        "made_at": made_at.isoformat(timespec="seconds"),
+        "x_list": _listing(status.x_list),
+        "feed_list": _listing(status.feed_list),
+        "feeds": [{"index": f.line.index, "key": f.key, "url": f.url, "title": f.title, "ok": f.ok, "state": f.state,
+                   "moved_to": f.moved_to} for f in status.feeds],
+        "x_fetched_at": status.x_fetched_at,
+        "x_report": json.loads(report.to_json()) if report else None,
+        "brief_name": status.brief_name,
+        "brief_at": status.brief_at,
+        "brief_size": status.brief_size,
+        "next_run": status.next_run,
+        "running": status.running,
+        "keys": {name: bool(ok) for name, ok in status.keys.items()},
+    })  # ASCII only: the SSH session's locale cannot garble it
+
+
+def _str(raw: dict, name: str, most: int = MAX_FIELD) -> str:
+    value = raw.get(name)
+    if not isinstance(value, str) or len(value) > most:
+        raise SnapshotError(f"the VPS sent something unreadable ({name})")
+    return value
+
+
+def _bool(raw: dict, name: str) -> bool:
+    value = raw.get(name)
+    if not isinstance(value, bool):
+        raise SnapshotError(f"the VPS sent something unreadable ({name})")
+    return value
+
+
+def _dict(raw: object, name: str) -> dict:
+    if not isinstance(raw, dict):
+        raise SnapshotError(f"the VPS sent something unreadable ({name})")
+    return raw
+
+
+def _list(raw: object, name: str) -> list:
+    if not isinstance(raw, list) or len(raw) > MAX_ITEMS:
+        raise SnapshotError(f"the VPS sent something unreadable ({name})")
+    return raw
+
+
+def _read_listing(raw: object, name: str, path: str) -> Listing:
+    raw = _dict(raw, name)
+    newline = _str(raw, "newline", 2)
+    if newline not in ("\n", "\r\n"):
+        raise SnapshotError(f"the VPS sent something unreadable ({name}.newline)")
+    sha = _str(raw, "sha", 64)
+    if sha and not all(c in "0123456789abcdef" for c in sha):
+        raise SnapshotError(f"the VPS sent something unreadable ({name}.sha)")
+    return Listing(Path(path), _str(raw, "text", MAX_LIST), newline, _bool(raw, "bom"), sha)
+
+
+def _read_report(raw: object) -> FetchReport | None:
+    if raw is None:
+        return None
+    raw = _dict(raw, "x_report")
+    for name in ("not_found", "failed"):
+        for entry in _list(raw.get(name), f"x_report.{name}"):
+            if not (isinstance(entry, list) and len(entry) == 2
+                    and all(isinstance(part, str) and len(part) <= MAX_FIELD for part in entry)):
+                raise SnapshotError(f"the VPS sent something unreadable (x_report.{name})")
+    for warning in _list(raw.get("warnings"), "x_report.warnings"):
+        if not isinstance(warning, str) or len(warning) > MAX_FIELD:
+            raise SnapshotError("the VPS sent something unreadable (x_report.warnings)")
+    if not isinstance(raw.get("sources"), int) or isinstance(raw.get("sources"), bool):
+        raise SnapshotError("the VPS sent something unreadable (x_report.sources)")
+    report = FetchReport.from_json(json.dumps(raw))
+    if report is None:
+        raise SnapshotError("the VPS sent something unreadable (x_report)")
+    return report
+
+
+def from_json(text: str) -> tuple[Status, datetime]:
+    """The Status the VPS sent, and when it made it; SnapshotError for anything that is not exactly that."""
+    try:
+        raw = json.loads(text)
+    except (ValueError, RecursionError):
+        raise SnapshotError("the VPS sent something unreadable (not JSON)") from None
+    raw = _dict(raw, "snapshot")
+    if raw.get("version") != VERSION:
+        raise SnapshotError("the VPS runs another version of XtoMD: update its code (docs/remote.md)")
+    try:
+        made_at = datetime.fromisoformat(_str(raw, "made_at", 40))
+    except ValueError:
+        raise SnapshotError("the VPS sent something unreadable (made_at)") from None
+    status = Status(x_list=_read_listing(raw.get("x_list"), "x_list", "x.md"),
+                    feed_list=_read_listing(raw.get("feed_list"), "feed_list", "rss.md"))
+    lines = {line.index: line for line in status.feed_list.lines}
+    for feed in _list(raw.get("feeds"), "feeds"):
+        feed = _dict(feed, "feeds")
+        index = feed.get("index")
+        ok = feed.get("ok")
+        if not isinstance(index, int) or index not in lines or not (ok is None or isinstance(ok, bool)):
+            raise SnapshotError("the VPS sent something unreadable (feeds)")
+        status.feeds.append(FeedState(lines[index], _str(feed, "key"), _str(feed, "url"), _str(feed, "title"), ok,
+                                      _str(feed, "state"), _str(feed, "moved_to")))
+    status.x_report = _read_report(raw.get("x_report"))
+    for name in ("x_fetched_at", "brief_name", "brief_at", "brief_size", "next_run"):
+        setattr(status, name, _str(raw, name))
+    status.running = _bool(raw, "running")
+    keys = _dict(raw.get("keys"), "keys")
+    status.keys = {name: keys[name] for name in KEYS if isinstance(keys.get(name), bool)}
+    return status, made_at
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m xmd.web.snapshot", description=__doc__.splitlines()[0])
+    parser.add_argument("--config", default="sources.yaml", help="path to sources.yaml")
+    args = parser.parse_args(argv)
+    try:
+        status = read_status(args.config)
+    except ValueError as exc:  # a config error, said in one line
+        print(f"config error: {exc}", file=sys.stderr)
+        return 1
+    sys.stdout.write(to_json(status) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

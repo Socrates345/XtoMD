@@ -13,6 +13,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.applications import Starlette
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 
 from ..core.config import read_digest_dir
@@ -34,7 +35,11 @@ MESSAGES = {
     "run": "A brief is being made: it takes a few minutes, reload to see it.",
     "fetching": "The feeds are being fetched: reload in a minute.",
     "busy": "A brief is being made right now: try again in a few minutes.",
+    "refreshed": "Refreshed.",
 }
+READ_ONLY = ("This page shows the VPS's state and changes nothing there yet: change the lists or run a brief from "
+             "the phone's page (open-settings-ui).")
+FIRST_WAIT_SECONDS = 35  # the first open waits this long for the VPS's answer (ssh gives up after 30)
 
 
 def _launch(argv: list[str], log: Path) -> None:
@@ -45,6 +50,10 @@ def _launch(argv: list[str], log: Path) -> None:
     with log.open("wb") as out:
         subprocess.Popen(argv, cwd=REPO, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                          start_new_session=True, close_fds=True)
+
+
+def _hhmm(at) -> str:
+    return at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def timer_zone(unit: Path = REPO / "deploy" / "vps" / TIMER) -> str:
@@ -68,7 +77,9 @@ def schedule_command(at: str, zone: str) -> str:
             f" && sudo systemctl daemon-reload && sudo systemctl restart {TIMER}")
 
 
-def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, discover_feed=None) -> Guard:
+def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, discover_feed=None,
+             remote=None) -> Guard:
+    """`remote` (xmd/web/remote.py): show that server's state, asked on start and on Refresh, and change nothing."""
     config = Path(config)
     digests = read_digest_dir(config)
     templates = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape(default=True))
@@ -81,11 +92,13 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
     discover_feed = discover_feed or find_feed
 
     def page(request: Request, session: str, *, error: str = "", status: int = 200) -> HTMLResponse:
-        state = read_status(config)
+        state = remote.snapshot if remote is not None else read_status(config)
         zone = timer_zone()
-        at = request.query_params.get("at", "")
+        at = request.query_params.get("at", "") if remote is None else ""
         html = templates.get_template("index.html").render(
-            s=state, csrf=sessions.csrf[session], error=error,
+            s=state, csrf=sessions.csrf[session], error=error, remote=remote,
+            made_at=_hhmm(remote.made_at) if remote and remote.made_at else "",
+            loaded_at=_hhmm(remote.loaded_at) if remote and remote.loaded_at else "",
             message=MESSAGES.get(request.query_params.get("done", ""), ""),
             at=at if TIME.fullmatch(at) else "", schedule=schedule_command(at, zone) if at else "", zone=zone,
         )
@@ -103,6 +116,8 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
         if session is None:
             return message("Open the link the UI printed when it started (it works once). "
                            "If it was used or is older than 10 minutes, close the UI and open it again.", 401)
+        if remote is not None:  # the first open waits for the VPS's first answer, off the event loop
+            await run_in_threadpool(remote.ready.wait, FIRST_WAIT_SECONDS)
         return page(request, session)
 
     async def login(request: Request):
@@ -129,6 +144,11 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
         except Refused as exc:
             return message(exc.reason, exc.status)
         action = request.path_params["action"]
+        if action == "refresh":  # in local mode the page reads the disk on every view: nothing to ask
+            worked = await run_in_threadpool(remote.refresh) if remote is not None else True
+            return RedirectResponse("/?done=refreshed" if worked else "/", status_code=303)  # a failure: its banner
+        if remote is not None:  # refused here, not only left off the page
+            return message(READ_ONLY, 403)
         state = read_status(config)
         try:
             if action == "x-add":

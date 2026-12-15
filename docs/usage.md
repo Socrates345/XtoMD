@@ -89,6 +89,7 @@ Run all commands from the repo root. `--config` and `--version` go before the su
 | `xmd feeds add ADDRESS` | `--page PREFIX` | | The site has no feed: watch the page instead, its posts being its links under `PREFIX` ([Pages without a feed](#pages-without-a-feed)). |
 | `xmd feeds import-opml FILE` | `--write` | print only | The `rss.md` lines for another reader's export (Feedly, Inoreader...): folders become groups, feeds already listed are left out. |
 | `xmd serve` | `--port` | `8787` | The settings page on 127.0.0.1 (needs `pip install -e '.[ui]'`): see [The settings page](#the-settings-page). |
+| `xmd serve` | `--local`, `--vps HOST` | the VPS, as `xmd-vps-status` | Shows the VPS's state, read-only, asked over `ssh xmd-vps-status` (or `HOST`); `--local` shows this machine's instead. |
 
 None of `xmd feeds` and `xmd serve` needs the X key. `xmd feeds fetch`, and `add` or `import-opml --write` when they write, wait up to 5 seconds for a brief being made, then say to try again (exit 75): they never write to a list a brief is reading.
 
@@ -303,6 +304,11 @@ Checks a run's summaries and writes `digests/<date>-<hour>-<window>-brief.md`. A
 - **Keys:** whether each key is set in `.env` or the environment, never what it is. Keys are edited in `.env` only.
 
 An edit adds or removes one line of `x.md` or `rss.md` and leaves every other byte as it was (comments, order, line ends); options such as `priority:high` stay a matter for the file itself. It is refused if the list changed since the page was loaded, and while a brief is being made; the list before it is copied to `sources/.backup/` (the last 30 kept).
+
+**Whose state.** A line at the top says which machine the page shows, with a **Refresh** button.
+
+- **The VPS** (the default; set up in [step 3.7](remote-setup.md#37-the-laptops-view-of-the-vps)): the page asks the VPS over SSH when it starts and each time you press **Refresh**, never by itself, and shows its last fetch and problems, who it follows, its feeds, its newest brief and next run, and its keys (set or not). It is **read-only**: no form changes anything, and a change posted anyway is refused. Lists and briefs are changed on the VPS's own page (`open-settings-ui` on the phone). If a refresh fails (no network, key refused, 30 seconds without an answer), the page keeps the last answer, with the time it came, and says why in red; it never shows this machine's data in its place. Before step 3.7 is done, the page only says that, and how to get this machine's state instead.
+- **This machine** (`xmd serve --local`): what this machine fetched and made, with every form. On a machine with no brief timer (the laptop), the line says so: the briefs the VPS makes are not in it. The phone's page is this mode on the VPS (`ui-entry.sh` runs `xmd serve --local`).
 
 It answers only on 127.0.0.1, only for the Host `127.0.0.1:8787` or `localhost:8787`, only after the one-time link (valid once, for 10 minutes), and takes a form only from its own page with its session's token. It runs no JavaScript at all (its Content-Security-Policy allows none) and loads nothing from elsewhere. It stops when its input closes (the SSH session ended), after 30 minutes unused, or after 4 hours (`xmd/web/serve.py`). From the phone: the `open-settings-ui` button ([docs/remote-setup.md](remote-setup.md)).
 

@@ -824,7 +824,7 @@ def test_the_ui_key_runs_the_page_and_nothing_else(repo):
     refused = ssh("run 24h")
     assert refused.returncode == 2 and b"does nothing else" in refused.stderr
     assert ssh().returncode == 0
-    assert _calls(repo)[-1] == "-m xmd.cli serve"
+    assert _calls(repo)[-1] == "-m xmd.cli serve --local"  # the VPS's own state, not asked of itself
 
 
 def test_the_ui_entry_says_the_extra_is_missing(repo):
@@ -832,6 +832,25 @@ def test_the_ui_entry_says_the_extra_is_missing(repo):
     done = subprocess.run(["bash", str(repo / "deploy" / "vps" / "ui-entry.sh")],
                           env={"PATH": os.environ["PATH"], "HOME": str(repo.parent)}, capture_output=True, timeout=60)
     assert done.returncode == 1 and b"pip install -e '.[ui]'" in done.stderr
+
+
+def test_the_status_key_prints_the_state_and_does_nothing_else(repo):
+    (repo / ".venv" / "bin" / "python").write_text(
+        '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$(dirname "$0")/../../calls.log"\necho "{}"\n', encoding="utf-8")
+    entry = repo / "deploy" / "vps" / "status-entry.sh"
+
+    def ssh(command=None):
+        env = {"PATH": os.environ["PATH"], "HOME": str(repo.parent),
+               **({"SSH_ORIGINAL_COMMAND": command} if command is not None else {})}
+        return subprocess.run(["bash", str(entry)], env=env, capture_output=True, timeout=60)
+
+    for command in ("ls", "run 24h", "cat .env"):
+        refused = ssh(command)
+        assert refused.returncode == 2 and b"does nothing else" in refused.stderr and refused.stdout == b""
+    assert _calls(repo) == []
+    done = ssh()
+    assert done.returncode == 0 and done.stdout == b"{}\n"
+    assert _calls(repo) == ["-m xmd.web.snapshot"]
 
 
 TOKEN = "A" * 43

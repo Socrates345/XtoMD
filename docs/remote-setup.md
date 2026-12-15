@@ -10,6 +10,7 @@ Do the parts in order. Each ends with a **Check**: don't go on until it passes. 
 | [1. Venice](#1-venice) | Browser | An API key for the hosted model |
 | [2. VPS](#2-the-vps) | The server | A brief every day, at the hour set in `OnCalendar=` |
 | [3. Phone](#3-the-phone) | Termux on the Pixel | Buttons to fetch a brief, or ask for one; a notification when one is ready |
+| [3.7 Laptop page](#37-the-laptops-view-of-the-vps) | Laptop and the server | `xmd serve` on the laptop shows the VPS's last fetch and next brief |
 | [4. Phone alone](#4-the-phone-alone-optional) | Termux on the Pixel | A brief with no VPS at all |
 
 Placeholders used below: `VPS_ADDRESS` (the server's IP or name), `REPO_URL` (this repository's clone URL), `YOUR_VENICE_KEY`.
@@ -348,6 +349,36 @@ systemctl show xmd-brief.timer -P NextElapseUSecRealtime    # on the VPS, as xmd
 ```
 
 Then tap `open-settings-ui`: the terminal says `opening the page in the browser`, and the browser shows the page. Keep the terminal open while you use it; closing it stops the page. A second tap while one is open says `the UI is already open in another session`.
+
+### 3.7 The laptop's view of the VPS
+
+`xmd serve` on the laptop reads the laptop's own database and briefs, so it shows nothing of what the VPS did. With this step it asks the VPS instead, over SSH, when it starts and each time you press **Refresh**, and shows that, read-only (what it shows: [usage.md](usage.md#the-settings-page)). It uses a key of its own, which can read that state and do nothing else. The VPS needs nothing installed for it, only code from 2026-12-15 or later ([Updating the code](remote.md#updating-the-code)).
+
+1. **On the laptop, in PowerShell**, the key and its name. Press Enter at the passphrase questions: the page calls SSH in the background, where nothing can ask for one.
+
+   ```powershell
+   ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_xmd_status"
+   Add-Content "$env:USERPROFILE\.ssh\config" "`nHost xmd-vps-status`n    HostName VPS_ADDRESS`n    User xmd`n    IdentityFile ~/.ssh/id_xmd_status`n    IdentitiesOnly yes"
+   Get-Content "$env:USERPROFILE\.ssh\id_xmd_status.pub"
+   ```
+
+   Replace `VPS_ADDRESS` first. Run the `Add-Content` line once only: each run adds the block again.
+2. **On the VPS, as `xmd`** (from the laptop: `ssh xmd@VPS_ADDRESS`), add that public key with the prefix that restricts it, on one line:
+
+   ```bash
+   printf '\n%s\n' 'restrict,command="bash /home/xmd/XtoMD/deploy/vps/status-entry.sh" PASTE_THE_STATUS_PUBLIC_KEY_LINE_HERE' >> ~/.ssh/authorized_keys
+   ```
+
+   `restrict` takes everything away and nothing is given back: no shell, no forwarding, no files. The key runs `status-entry.sh` whatever it asks for, and that script only reads.
+**Check, on the laptop:**
+
+```powershell
+ssh xmd-vps-status          # one long line starting with {"version": 1
+ssh xmd-vps-status ls       # refused: "this key reads the VPS's state ... does nothing else"
+xmd serve                   # its first line: the page shows the VPS's state (xmd-vps-status)
+```
+
+Open the link it prints: the top of the page says **VPS**, and the last fetch and next run are the VPS's. `xmd serve` asks `xmd-vps-status` unless told otherwise: `xmd serve --local` shows the laptop's own state, `xmd serve --vps OTHER_HOST` another `Host` of `~/.ssh/config`.
 
 ## 4. The phone alone (optional)
 

@@ -59,11 +59,13 @@ def _stdin_closed(server, reasons: list[str]) -> None:
         server.should_exit = True
 
 
-def serve(config: str, port: int = PORT) -> int:
+def serve(config: str, port: int = PORT, vps: str = "") -> int:
+    """With `vps` (an SSH host alias), the page shows that server's state, read-only (xmd/web/remote.py)."""
     try:
         import uvicorn
 
         from .app import make_app
+        from .remote import Remote
     except ImportError as exc:
         print(f"the web UI needs its extra: .venv/bin/pip install -e '.[ui]' ({exc.name} is missing)", file=sys.stderr)
         return 1
@@ -71,9 +73,17 @@ def serve(config: str, port: int = PORT) -> int:
         print(f"the UI is already open in another session (port {port} is taken): close that one first",
               file=sys.stderr)
         return 75
+    try:
+        remote = Remote(vps) if vps else None
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    if remote:  # asked now, so that the page is usually ready by the time the link is opened
+        threading.Thread(target=remote.refresh, daemon=True).start()
+        print(f"the page shows the VPS's state ({vps}), read-only: it asks again on each Refresh", flush=True)
     sessions = Sessions()
     server = uvicorn.Server(uvicorn.Config(
-        make_app(config, sessions, port), host="127.0.0.1", port=port, access_log=False, server_header=False,
+        make_app(config, sessions, port, remote=remote), host="127.0.0.1", port=port, access_log=False, server_header=False,
         date_header=False, log_level="warning", lifespan="off", proxy_headers=False,
     ))
     print(f"XMD-UI-LOGIN http://127.0.0.1:{port}/login?token={sessions.token}", flush=True)

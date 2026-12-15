@@ -20,4 +20,4 @@ if ! "$python" -c 'import starlette, uvicorn, jinja2' 2> /dev/null; then
     exit 1
 fi
 export PYTHONUNBUFFERED=1  # the login line reaches the phone at once
-exec "$python" -m xmd.cli serve
+exec "$python" -m xmd.cli serve --local  # this machine is the VPS: its own state, never asked over SSH

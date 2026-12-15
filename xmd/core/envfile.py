@@ -27,3 +27,4 @@ def keys_set(env_file: Path, names: tuple[str, ...]) -> dict[str, bool]:
         if name in found and not found[name]:
             found[name] = bool(value.strip().strip("'\"").strip())
     return found
+

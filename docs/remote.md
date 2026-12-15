@@ -99,7 +99,8 @@ Each machine has its own `xmd.db`, so its own since-run cursor and its own 14 da
 | `deploy/env.example` | Template for `.env` on a machine that makes briefs: the VPS, or the phone alone |
 | `deploy/vps/xmd-brief.service`, `xmd-brief.timer` | The daily run, as systemd units |
 | `deploy/vps/ssh-entry.sh` | The only thing the phone's SSH key can run on the VPS |
-| `deploy/vps/ui-entry.sh` | The only thing the settings page's SSH key can run: `xmd serve`, for the length of the connection |
+| `deploy/vps/ui-entry.sh` | The only thing the settings page's SSH key can run: `xmd serve --local`, for the length of the connection |
+| `deploy/vps/status-entry.sh` | The only thing the laptop's status key can run: print the VPS's state, which the laptop's `xmd serve` shows ([step 3.7](remote-setup.md#37-the-laptops-view-of-the-vps)) |
 | `deploy/termux/setup.sh` | One-time phone setup; creates the buttons and the phone's `.env`. With `alone`, also what `phone.sh` needs (Python, the model's settings) |
 | `deploy/termux/env.example` | Template for the phone's `.env` |
 | `deploy/termux/vps.sh` | Phone side of `run` and `pull` |
@@ -237,13 +238,15 @@ The gate holds only if the phone's Obsidian runs nothing from note content (no D
 | Each feed's site | The VPS's IP, that something calls itself `XtoMD-feeds` and asks for its feed, as any feed reader does | Their own logs |
 | The VPS host | Whatever is on the disk: `sources.yaml` (keys), `sources/x.md` and `sources/rss.md` (what you follow), `xmd.db`, `feeds.db`, the briefs | Until you delete it |
 | The phone | The briefs; when it runs alone, also the keys and the follow list, in Termux's private storage | Until you delete it |
+| The laptop's page (`xmd serve`) | The VPS's follow lists, last fetch and its problems, feed states, newest brief's name, next run, and whether each key is set (never a key), over SSH | In memory, until the page stops |
 
 Venice's retention is a promise that cannot be checked from outside. Handles are not masked: a post's text identifies its author anyway. As on the laptop, image tweets and priority tweets never reach the model for a summary; with `language:` set, the ones in a language you don't read are sent to it to be translated.
 
 **What limits the damage:**
 
 - **The phone's key is restricted.** Its line in `authorized_keys` forces `ssh-entry.sh`, which accepts `run 24h|since [PERCENT]` and `pull [DAYS]` and refuses anything else, including any request containing a character other than lowercase letters, digits and spaces. A lost phone can start a brief and read briefs. It cannot open a shell, read `sources.yaml` or copy files. Deleting the line revokes it.
-- **The settings page has a key of its own**, also restricted: it can run nothing but `ui-entry.sh` (which runs `xmd serve` and refuses any command), and forward nothing but the phone's port 8787 to the VPS's `127.0.0.1:8787`. The page itself listens on 127.0.0.1 only, opens with a one-time link, runs no JavaScript, never shows or edits a key, and stops when the connection ends, after 30 minutes unused or after 4 hours ([usage](usage.md#the-settings-page)).
+- **The settings page has a key of its own**, also restricted: it can run nothing but `ui-entry.sh` (which runs `xmd serve --local` and refuses any command), and forward nothing but the phone's port 8787 to the VPS's `127.0.0.1:8787`. The page itself listens on 127.0.0.1 only, opens with a one-time link, runs no JavaScript, never shows or edits a key, and stops when the connection ends, after 30 minutes unused or after 4 hours ([usage](usage.md#the-settings-page)).
+- **The laptop's status key reads and nothing else.** Its line is `restrict,command="bash .../status-entry.sh"`: no shell, no forwarding, and the script refuses any command and only reads (`xmd.db` opened read-only). The laptop's page checks what it receives before showing it (`xmd/web/snapshot.py`) and changes nothing on the VPS. Deleting the line revokes it.
 - **A feed cannot reach the VPS's own network.** An address that resolves to a private, loopback or link-local address is refused, at each redirect too, and the connection is pinned to the address checked (`xmd/feeds/net.py`). Feeds declaring XML entities are refused, and a feed's text reaches the brief only escaped, a title with a vault-gate pattern withheld.
 - **The app has its own user**, `xmd`, with no password and no sudo.
 - **The timer's unit is sandboxed:** it can write inside the repo only (`ProtectSystem=strict`), gets a private `/tmp` and cannot gain privileges.
@@ -270,7 +273,7 @@ All of it is inert on the laptop, where none of the `XMD_LLM_*` variables is set
 - **Change what the timer makes:** edit `ExecStart=` in `xmd-brief.service` (for example `brief.sh 24h 15`), then `systemctl daemon-reload`.
 - **Update the code:** see [Updating the code](#updating-the-code) below.
 - **Change the follow list:** edit `sources/x.md` or `sources/rss.md` on the machine that makes the briefs, or tap `open-settings-ui`. The laptop's copies and the VPS's are separate files.
-- **See the last fetch and the next brief:** `open-settings-ui`, which also has **Run now**.
+- **See the last fetch and the next brief:** `open-settings-ui`, which also has **Run now**; on the laptop, `xmd serve` once [step 3.7](remote-setup.md#37-the-laptops-view-of-the-vps) is done (read-only).
 - **Revoke the phone:** delete its line from `/home/xmd/.ssh/authorized_keys`.
 - **Move to another VPS:** set up the new one, then copy `sources.yaml`, `sources/`, `.env` and, if you want its history, `xmd.db` and `feeds.db` (without it, each feed starts again with only its last 24 hours).
 - **Cost:** at Venice's listed price for the model in `deploy/env.example` on 2026-10-21 ($0.15 per million tokens in, $1.00 out), a brief costs about three cents: the summaries of 14 runs averaged 56K tokens in and 11K out (27K to 104K in), and the section summaries and translations, which are not counted, add an estimated 25K in and 6K out. Each machine that makes briefs fetches for itself, so the VPS's daily run adds its own calls to your X backend's quota.
@@ -329,6 +332,9 @@ systemctl daemon-reload
 | `LM Studio's server is not answering at http://127.0.0.1:1234/v1` on the VPS or phone | `.env` is missing or has no `XMD_LLM_BASE_URL`, so the scripts fell back to the laptop's default. |
 | Smoke test: `FAIL` on line 2 or 3 with `HTTP 400`, or `does not enforce maxItems` | Venice does not take the item bounds: see [Limits](#limits). |
 | Smoke test: `cut off by the 2300-token cap after N item(s) of at most 20` | The model's items are longer than a real chunk has room for (100 tokens each). Run it again: if it repeats, expect some chunks under "Not summarized" in a brief. |
+| Laptop page: `Refresh failed: could not reach the VPS as xmd-vps-status: ... Permission denied (publickey)` | The VPS does not know the status key, or `~/.ssh/config` on the laptop names another key: redo [step 3.7](remote-setup.md#37-the-laptops-view-of-the-vps) items 1 and 2, then `ssh xmd-vps-status` must print one long line. |
+| Laptop page: `Refresh failed: the VPS runs another version of XtoMD` or `the VPS could not read its state (exit 127)` | The VPS's code is older than the laptop's: [update it](#updating-the-code). |
+| Laptop page: `Refresh failed: the VPS did not answer within 30 seconds` | No network, or the VPS is down: press **Refresh** again later. The page keeps showing the last answer. |
 | `a brief is already being made on this machine` (exit 75) | The timer's run and yours overlapped, or you asked again after a lost connection while the first brief was still being finished. Wait a few minutes, then `download-latest-daily-brief`. |
 | `the connection to the VPS failed or was lost` on the phone | No network, or it dropped during the run. A brief that had started is finished on the VPS all the same: `download-latest-daily-brief` in a few minutes. If it never arrives, the run had not started: ask again. |
 | Nothing new for a while after `[2/5] fetch` | The fetch is the long step: the X backend limits how fast accounts are read. It prints `fetching sources: N/TOTAL` every 30 seconds. |

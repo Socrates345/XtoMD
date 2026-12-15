@@ -30,3 +30,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); bor
 .note { padding: .6rem .8rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
 .note.ok { border-color: var(--ok); }
 .note.bad { border-color: var(--bad); }
+.note.source { justify-content: space-between; margin-bottom: 1rem; }
+code { font-size: .85rem; }

@@ -223,6 +223,122 @@ def test_the_schedule_command_takes_only_a_time_and_a_zone():
     assert schedule_command("18:00", "Europe/Paris' ; rm") == ""
 
 
+# --- the laptop's view of the VPS (xmd serve, unless --local): its state, read-only
+
+class FakeRemote:
+    """xmd/web/remote.py's Remote, answering from a Status made here instead of over ssh."""
+
+    def __init__(self, answers):
+        import threading
+        from datetime import datetime, timezone
+        self.host = "xmd-vps-status"
+        self.answers = list(answers)  # a Status, or the error a refresh meets
+        self.snapshot = self.made_at = self.loaded_at = None
+        self.error = ""
+        self.ready = threading.Event()
+        self.asked = 0
+        self.at = datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)
+
+    def refresh(self):
+        self.asked += 1
+        answer = self.answers.pop(0)
+        self.ready.set()
+        if isinstance(answer, str):
+            self.error = answer
+            return False
+        self.snapshot, self.made_at, self.loaded_at, self.error = answer, self.at, self.at, ""
+        return True
+
+
+def _vps_status(tmp_path, next_run="Tue 2026-12-16 18:00:00 CET"):
+    from xmd.web.sources_edit import Listing
+    from xmd.web.status import Status
+    return Status(x_list=Listing(tmp_path / "x.md", "## vps\nvicky\nvlad\nvera\n", "\n", False, "ab" * 32),
+                  feed_list=Listing(tmp_path / "rss.md", "", "\n", False, ""), x_fetched_at="2026-12-15 17:58",
+                  next_run=next_run, keys={"XMD_TWEETAPI_KEY": True})
+
+
+@pytest.fixture
+def vps(world):
+    remote = FakeRemote([_vps_status(world["tmp"]), "could not reach the VPS as xmd-vps-status: timed out",
+                         _vps_status(world["tmp"], "Wed 2026-12-17 18:00:00 CET")])
+    remote.refresh()  # as serve() does on start
+    launched = []
+    app = make_app(world["tmp"] / "sources.yaml", world["sessions"], 8787, launch=lambda argv, log: launched.append(argv),
+                   remote=remote)
+    client = TestClient(app, base_url=BASE, follow_redirects=False)
+    return {**world, "client": client, "remote": remote, "launched": launched}
+
+
+def test_the_vps_page_shows_the_vps_state_not_this_machines(vps):
+    page = _login(vps).get("/").text
+    assert "@vicky" in page and "Following (3)" in page and "Tue 2026-12-16 18:00:00 CET" in page
+    assert "2026-12-15 17:58" in page and "xmd-vps-status" in page and "Read-only" in page
+    assert "@alice" not in page  # this machine's x.md
+
+
+def test_the_vps_page_has_no_form_that_changes_anything(vps):
+    page = _login(vps).get("/").text
+    for action in ("x-add", "x-remove", "feed-add", "feed-remove", "run", "fetch-feeds"):
+        assert f'action="/do/{action}"' not in page
+    assert 'action="/do/refresh"' in page and "Show the command" not in page
+
+
+@pytest.mark.parametrize("action, fields", [
+    ("x-add", {"handle": "zed", "group": ""}),
+    ("x-remove", {"index": "1", "line": "alice | name:<b>Al</b>\r"}),
+    ("feed-add", {"address": "https://blog.example.org"}),
+    ("run", {"window": "24h"}),
+    ("fetch-feeds", {}),
+])
+def test_the_vps_page_refuses_every_change_even_posted_by_hand(vps, action, fields):
+    _login(vps)
+    before = (vps["tmp"] / "sources" / "x.md").read_bytes()
+    response = _post(vps, action, sha=_sha(vps, "x.md"), **fields)
+    assert response.status_code == 403 and "changes nothing there" in response.text
+    assert (vps["tmp"] / "sources" / "x.md").read_bytes() == before and vps["launched"] == []
+
+
+def test_refresh_asks_the_vps_again_and_a_failure_keeps_the_last_answer(vps):
+    _login(vps)
+    assert _post(vps, "refresh").headers["location"] == "/"  # the second answer is a failure
+    page = vps["client"].get("/").text
+    assert "Refresh failed: could not reach the VPS" in page and "@vicky" in page and "the last answer" in page
+    assert _post(vps, "refresh").headers["location"] == "/?done=refreshed"
+    page = vps["client"].get("/?done=refreshed").text
+    assert "Wed 2026-12-17" in page and "Refresh failed" not in page and "Refreshed." in page
+    assert vps["remote"].asked == 3
+
+
+def test_refresh_needs_the_pages_token_like_any_form(vps):
+    _login(vps)
+    response = vps["client"].post("/do/refresh", data={"csrf": "wrong"}, headers={"origin": BASE})
+    assert response.status_code == 403 and vps["remote"].asked == 1
+
+
+def test_viewing_the_vps_page_never_asks_the_vps(vps):
+    client = _login(vps)
+    for _ in range(3):
+        client.get("/")
+    assert vps["remote"].asked == 1
+
+
+def test_a_vps_never_reached_shows_why_and_nothing_else(world):
+    remote = FakeRemote(["could not reach the VPS as xmd-vps-status: Permission denied (publickey)."])
+    remote.refresh()
+    client = TestClient(make_app(world["tmp"] / "sources.yaml", world["sessions"], 8787, remote=remote),
+                        base_url=BASE, follow_redirects=False)
+    page = _login({**world, "client": client}).get("/").text
+    assert "Permission denied (publickey)" in page and "@alice" not in page and "Following" not in page
+    assert "step 3.7" in page and "xmd serve --local" in page
+
+
+def test_the_local_page_says_it_shows_this_machine_and_where_the_vps_is(world):
+    page = _login(world).get("/").text
+    assert "This machine" in page and "without <code>--local</code>" in page and 'action="/do/refresh"' in page
+    assert _post(world, "refresh").headers["location"] == "/?done=refreshed"
+
+
 class FakeServer:
     should_exit = False
 

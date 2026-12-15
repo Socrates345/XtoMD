@@ -405,14 +405,20 @@ def main(argv: list[str] | None = None) -> None:
         feeds_cli.add_parser(sub)
     p_serve = sub.add_parser("serve", help="the local web page (needs the ui extra): subscriptions, last fetch, next brief")
     p_serve.add_argument("--port", type=int, default=8787, help="on 127.0.0.1 (default 8787)")
+    where = p_serve.add_mutually_exclusive_group()
+    where.add_argument("--vps", metavar="HOST", default=None,
+                       help="the VPS to show, read-only, asked over `ssh HOST` (default: xmd-vps-status)")
+    where.add_argument("--local", action="store_true", help="show this machine's state instead of the VPS's")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     if args.command == "serve":  # before load_config: the page works without the X key, and says it is missing
+        from .web.remote import DEFAULT_HOST
         from .web.serve import serve
-        sys.exit(serve(args.config, args.port))
+        vps = "" if args.local else (args.vps or DEFAULT_HOST)
+        sys.exit(serve(args.config, args.port, vps=vps))
     if args.command == "feeds":  # before load_config: the feeds need no X key
         try:
             sys.exit(feeds_cli.run(args))

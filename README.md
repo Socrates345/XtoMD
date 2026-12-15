@@ -104,7 +104,7 @@ A local web page to see the last fetch and the next brief, start a brief, and fo
   xmd serve
   ```
 
-  Open the link it prints (`http://127.0.0.1:8787/login?token=...`, valid once for 10 minutes). Ctrl+C stops it.
+  Open the link it prints (`http://127.0.0.1:8787/login?token=...`, valid once for 10 minutes). Ctrl+C stops it. It shows the VPS's state, read-only, with a **Refresh** button ([setup](docs/remote-setup.md#37-the-laptops-view-of-the-vps)); `xmd serve --local` shows the laptop's own.
 - **On the phone:** tap the `open-settings-ui` button. It starts the page on the VPS and opens it in the browser; closing the Termux session stops it. Setup: [docs/remote-setup.md](docs/remote-setup.md#36-the-settings-page).
 
 ## VPS to phone

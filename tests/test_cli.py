@@ -677,3 +677,30 @@ def test_a_digest_made_before_any_fetch_has_no_report_to_keep(tmp_path):
 
     assert not _companions(out_path)[1].with_suffix(".fetch.json").exists()
     assert "Fetch report" not in out_path.read_text(encoding="utf-8")
+
+
+# --- xmd serve: this machine's state, or the VPS's
+
+@pytest.mark.parametrize("argv, vps", [
+    ([], "xmd-vps-status"),
+    (["--vps", "other"], "other"),
+    (["--local"], ""),
+])
+def test_serve_shows_the_vps_unless_told_local(tmp_path, monkeypatch, argv, vps):
+    import xmd.web.serve as web_serve
+    from xmd.cli import main
+
+    asked = []
+    monkeypatch.setattr(web_serve, "serve", lambda config, port, vps="": asked.append((config, port, vps)) or 0)
+    with pytest.raises(SystemExit) as stopped:
+        main(["--config", str(tmp_path / "sources.yaml"), "serve", *argv])
+    assert stopped.value.code == 0
+    assert asked == [(str(tmp_path / "sources.yaml"), 8787, vps)]
+
+
+def test_serve_takes_vps_or_local_not_both(tmp_path):
+    from xmd.cli import main
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["--config", str(tmp_path / "sources.yaml"), "serve", "--vps", "h", "--local"])
+    assert stopped.value.code == 2
