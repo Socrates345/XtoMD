@@ -850,7 +850,17 @@ def test_the_status_key_prints_the_state_and_does_nothing_else(repo):
     assert _calls(repo) == []
     done = ssh()
     assert done.returncode == 0 and done.stdout == b"{}\n"
-    assert _calls(repo) == ["-m xmd.web.snapshot"]
+    assert _calls(repo) == ["-c import xmd.web.snapshot", "-m xmd.web.snapshot"]
+
+
+def test_the_status_key_says_in_one_line_that_packages_are_missing(repo):
+    (repo / ".venv" / "bin" / "python").write_text(
+        '#!/usr/bin/env bash\necho "Traceback ... ModuleNotFoundError" >&2\nexit 1\n', encoding="utf-8")
+    done = subprocess.run(["bash", str(repo / "deploy" / "vps" / "status-entry.sh")],
+                          env={"PATH": os.environ["PATH"], "HOME": str(repo.parent)}, capture_output=True, timeout=60)
+    assert done.returncode == 1 and done.stdout == b""
+    assert done.stderr.decode().splitlines() == [
+        "the VPS's Python packages are missing or old: as xmd, cd ~/XtoMD && .venv/bin/pip install -e ."]
 
 
 TOKEN = "A" * 43

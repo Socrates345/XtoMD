@@ -14,4 +14,8 @@ if [[ -n "${SSH_ORIGINAL_COMMAND:-}" ]]; then
     exit 2
 fi
 cd "$repo"
+if ! "$python" -c 'import xmd.web.snapshot' > /dev/null 2>&1; then  # one line the laptop's page can show, not a traceback
+    echo "the VPS's Python packages are missing or old: as xmd, cd ~/XtoMD && .venv/bin/pip install -e ." >&2
+    exit 1
+fi
 exec "$python" -m xmd.web.snapshot

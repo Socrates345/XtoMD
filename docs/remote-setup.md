@@ -352,7 +352,7 @@ Then tap `open-settings-ui`: the terminal says `opening the page in the browser`
 
 ### 3.7 The laptop's view of the VPS
 
-`xmd serve` on the laptop reads the laptop's own database and briefs, so it shows nothing of what the VPS did. With this step it asks the VPS instead, over SSH, when it starts and each time you press **Refresh**, and shows that, read-only (what it shows: [usage.md](usage.md#the-settings-page)). It uses a key of its own, which can read that state and do nothing else. The VPS needs nothing installed for it, only code from 2026-12-15 or later ([Updating the code](remote.md#updating-the-code)).
+`xmd serve` on the laptop reads the laptop's own database and briefs, so it shows nothing of what the VPS did. With this step it asks the VPS instead, over SSH, when it starts and each time you press **Refresh**, and shows that, read-only (what it shows: [usage.md](usage.md#the-settings-page)). It uses a key of its own, which can read that state and do nothing else. The VPS needs code from 2026-12-15 or later, with its packages installed for that code: after the `git pull`, as `xmd`, `cd ~/XtoMD && .venv/bin/pip install -e .` ([Updating the code](remote.md#updating-the-code)).
 
 1. **On the laptop, in PowerShell**, the key and its name. Press Enter at the passphrase questions: the page calls SSH in the background, where nothing can ask for one.
 
@@ -373,12 +373,12 @@ Then tap `open-settings-ui`: the terminal says `opening the page in the browser`
 **Check, on the laptop:**
 
 ```powershell
-ssh xmd-vps-status          # one long line starting with {"version": 1
-ssh xmd-vps-status ls       # refused: "this key reads the VPS's state ... does nothing else"
+ssh -T xmd-vps-status       # one long line starting with {"version": 1
+ssh -T xmd-vps-status ls    # refused: "this key reads the VPS's state ... does nothing else"
 xmd serve                   # its first line: the page shows the VPS's state (xmd-vps-status)
 ```
 
-Open the link it prints: the top of the page says **VPS**, and the last fetch and next run are the VPS's. `xmd serve` asks `xmd-vps-status` unless told otherwise: `xmd serve --local` shows the laptop's own state, `xmd serve --vps OTHER_HOST` another `Host` of `~/.ssh/config`.
+Without `-T`, SSH first says `PTY allocation request failed on channel 0`: the key may not open a terminal, which is the restriction working; the rest of the answer is the same. Open the link `xmd serve` prints: the top of the page says **VPS**, and the last fetch and next run are the VPS's. `xmd serve` asks `xmd-vps-status` unless told otherwise: `xmd serve --local` shows the laptop's own state, `xmd serve --vps OTHER_HOST` another `Host` of `~/.ssh/config`.
 
 ## 4. The phone alone (optional)
 
