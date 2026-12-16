@@ -12,7 +12,7 @@ from starlette.testclient import TestClient  # noqa: E402
 from xmd.core.locks import brief_lock  # noqa: E402
 from xmd.feeds.discover import Discovered, NoFeed  # noqa: E402
 from xmd.web import app as web_app  # noqa: E402
-from xmd.web.app import make_app, schedule_command  # noqa: E402
+from xmd.web.app import make_app, schedule_command, until_next  # noqa: E402
 from xmd.web.security import Sessions  # noqa: E402
 from xmd.web.serve import watch  # noqa: E402
 from xmd.web.sources_edit import entries  # noqa: E402
@@ -209,6 +209,7 @@ def test_a_youtube_channel_is_followed_by_its_at_name_in_yt_md(world):
     assert yt.read_text(encoding="utf-8") == "youtube:UCabcdefghijklmnopqrstuv\n## ai\n@some_channel\n"
     page = world["client"].get("/").text
     assert "@some_channel" in page and 'action="/do/yt-remove"' in page
+    assert "<summary>YouTube " in page and "<summary>Ai " in page  # the ungrouped channel folds too
     for typed in ("@some_channel", "https://evil.example/@x", "@a"):
         assert _post(world, "yt-add", channel=typed, group="", sha=_sha(world, "yt.md")).status_code == 400
     assert _post(world, "yt-remove", index="2", line="@some_channel", sha=_sha(world, "yt.md")).status_code == 303
@@ -402,3 +403,15 @@ def test_a_feed_without_a_group_is_listed_under_its_kind(world):
 
 def test_the_corner_shows_the_clock_of_the_machine_whose_state_is_shown(world):
     assert "🕒 " in _login(world).get("/").text
+
+
+def test_the_next_brief_tile_counts_down_from_the_latest_brief():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    paris = ZoneInfo("Europe/Paris")
+    now = datetime(2026, 12, 16, 15, 20, tzinfo=paris)
+    assert until_next("2026-12-16 18:00", "2026-12-15 18:14", paris, now) == {"left": "2 h 40", "pct": 89}
+    assert until_next("2026-12-16 15:45", "", paris, now) == {"left": "25 min", "pct": None}
+    assert until_next("Tue 2026-12-16 18:00:00 CET", "2026-12-15 18:14", paris, now) == {}  # a VPS's raw text
+    assert until_next("2026-12-16 15:00", "2026-12-15 18:14", paris, now) == {}  # already past
+    assert until_next("", "", paris, now) == {}

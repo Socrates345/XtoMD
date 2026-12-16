@@ -1,15 +1,17 @@
-:root { --bg: #f7f6f3; --card: #fff; --ink: #1d1d1f; --dim: #6e6e73; --line: #e3e1dc; --ok: #1f7a3a; --bad: #b3261e; --accent: #2b59c3; }
+:root { --bg: #f5f5f3; --card: #fff; --ink: #1d1d1f; --dim: #6e6e73; --line: #e3e1dc; --hover: #0000000a; --ok: #1f7a3a; --bad: #b3261e; --accent: #2b59c3; --on-accent: #fff;
+  --x: #52525b; --feeds: #c27803; --yt: #d32f2f; --shadow: 0 1px 2px rgb(0 0 0 / .05), 0 6px 18px rgb(0 0 0 / .05); }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #141416; --card: #1e1e21; --ink: #ececef; --dim: #9a9aa1; --line: #2e2e33; --ok: #5cc27a; --bad: #ff7b72; --accent: #7aa2ff; }
+  :root { --bg: #121214; --card: #1b1b1f; --ink: #ececef; --dim: #9a9aa1; --line: #2a2a30; --hover: #ffffff0a; --ok: #5cc27a; --bad: #ff7b72; --accent: #7aa2ff; --on-accent: #0c0c0e;
+    --x: #d4d4d8; --feeds: #f59e0b; --yt: #ef4444; --shadow: inset 0 1px 0 #ffffff0a, 0 8px 24px rgb(0 0 0 / .3); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 84rem; margin: 0 auto; padding: 1.25rem; }
-header h1 { margin: 0; font-size: 1.6rem; }
-.tagline { margin: .2rem 0 1.25rem; color: var(--dim); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
-h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
-h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+main { max-width: 84rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+header h1 { margin: 0; font-size: 1.8rem; letter-spacing: -.02em; line-height: 1.2; }
+.tagline { margin: .15rem 0 0; color: var(--dim); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
+h2 { margin: 0 0 .6rem; font-size: 1.1rem; }
+h3 { margin: 1rem 0 .3rem; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .9rem; margin: 0 0 .8rem; }
 dt { color: var(--dim); }
 dd { margin: 0; overflow-wrap: anywhere; }
@@ -19,64 +21,98 @@ dd ul { margin: 0; padding-left: 1.1rem; }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0; }
 form { margin: 0; }
 input { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 0; }
-button { font: inherit; padding: .45rem .9rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
-button.small { padding: .2rem .6rem; font-size: .85rem; background: transparent; color: var(--dim); border: 1px solid var(--line); }
+button { font: inherit; padding: .45rem .9rem; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; }
+button.small { padding: .2rem .6rem; font-size: .85rem; font-weight: normal; background: transparent; color: var(--dim); border: 1px solid var(--line); }
+button.small:hover { color: var(--ink); background: var(--hover); }
 button:disabled { opacity: .5; cursor: default; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .6rem; font-size: .85rem; }
 .dim { color: var(--dim); font-size: .9rem; }
 .ok { color: var(--ok); }
 .bad { color: var(--bad); }
-.kind { color: var(--dim); font-size: .75rem; border: 1px solid var(--dim); border-radius: .6rem; padding: 0 .4rem; }
-.note { padding: .6rem .8rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+.kind { color: var(--dim); font-size: .75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; }
+.note { padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
 .note.ok { border-color: var(--ok); }
 .note.bad { border-color: var(--bad); }
 .note.source { justify-content: space-between; margin-bottom: 1rem; }
 code { font-size: .85rem; }
-/* The three sources (X, feeds, YouTube) side by side; long lists scroll inside their card. */
+a { color: var(--accent); }
+a.button { display: inline-block; padding: .4rem 1rem; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+a.button:hover, button:not(.small):hover { filter: brightness(1.08); }
+
+/* Header: the name, and in the top right corner where the page's state comes from, and the keys. */
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.3rem; }
+header .brief-card { margin: 0; }
+@media (min-width: 60rem) { header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } header .corner { grid-column: 3; justify-self: end; } }
+.corner { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.chip { display: inline-flex; align-items: center; gap: .5rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: .2rem .35rem .2rem .8rem; font-size: .88rem; box-shadow: var(--shadow); }
+.chip .dim { font-size: .85rem; }
+.chip button.small { border: 0; padding: .1rem .45rem; border-radius: 999px; }
+.dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); flex: none; }
+.dot.off { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent); }
+.tag { font-size: .72rem; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; }
+.clock { font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.keys { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 999px; font-size: .88rem; box-shadow: var(--shadow); }
+.keys[open] { border-radius: 14px; }
+.keys summary { cursor: pointer; padding: .3rem .8rem; list-style: none; }
+.keys summary::-webkit-details-marker { display: none; }
+.keys .panel { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 2; width: min(22rem, calc(100vw - 2.5rem)); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .3rem .8rem; box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
+
+/* The brief, one small card: the latest one (its size, its button) and the time left until the next one. */
+.brief-card { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; padding: .55rem 0; border-radius: 14px; }
+.brief-card .part { display: flex; align-items: center; gap: 1rem; padding: 0 1.1rem; }
+.brief-card .part + .part { border-left: 1px solid var(--line); }
+.brief-card .line { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.brief-card small { color: var(--dim); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+.brief-card .value { font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.brief-card .size { color: var(--dim); font-size: .78rem; }
+.brief-card a.button { padding: .25rem .75rem; font-size: .8rem; font-weight: 600; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.brief-card a.button:hover { filter: none; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.brief-card progress { width: 4.5rem; }
+progress { appearance: none; width: 100%; height: 5px; border: 0; border-radius: 6px; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
+.actions { margin: 0 0 1rem; }
+.when summary { cursor: pointer; list-style: none; padding: .2rem .4rem; }
+.when summary::-webkit-details-marker { display: none; }
+.when[open] { flex-basis: 100%; }
+
+/* The three sources (X, feeds, YouTube) side by side, each with its own colour; long lists scroll inside their card. */
 .sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
 .sources .card { margin: 0; min-width: 0; }
+.src { --c: var(--accent); border-top: 3px solid var(--c); }
+.src-x { --c: var(--x); } .src-feeds { --c: var(--feeds); } .src-yt { --c: var(--yt); }
+.src h2 { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .15rem; }
+.total { margin-left: auto; color: var(--c); font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.total small { color: var(--dim); font-size: .8rem; font-weight: normal; }
+.meta { color: var(--dim); font-size: .9rem; margin: 0 0 .8rem; }
+.meta b { color: var(--ink); font-weight: 500; }
+.hint { color: var(--dim); font-size: .78rem; margin: .8rem 0 0; padding-top: .7rem; border-top: 1px solid var(--line); }
 .sources .groups { max-height: 50vh; overflow-y: auto; padding-right: .4rem; margin-bottom: .8rem; }
 .sources .groups .list { margin: 0; }
-/* A list's `## groups`, each a foldable sub-section. */
-.sub { border-bottom: 1px solid var(--line); }
-.sub summary { cursor: pointer; padding: .45rem 0; font-size: .9rem; font-weight: 600; }
-.sub summary .dim { font-weight: normal; margin-left: .3rem; }
-.sub[open] summary { position: sticky; top: 0; background: var(--card); }
-.sub .list { padding-left: .9rem; }
-.sub .list li:last-child { border-bottom: none; }
 .sources .row input { flex: 1 1 9rem; }
-/* Keys: folded into the header's top right corner. */
-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-.keys { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 8px; font-size: .9rem; }
-.keys summary { cursor: pointer; padding: .3rem .7rem; list-style: none; }
-.keys summary::-webkit-details-marker { display: none; }
-.keys .panel { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 2; width: min(22rem, calc(100vw - 2.5rem)); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .2rem 0; box-shadow: 0 6px 20px rgb(0 0 0 / .12); }
+/* A list's `## groups`, each a foldable sub-section. */
+.sub summary { display: flex; align-items: center; cursor: pointer; list-style: none; padding: .42rem .55rem; border-radius: 8px; font-size: .92rem; font-weight: 600; }
+.sub summary::-webkit-details-marker { display: none; }
+.sub summary::before { content: "›"; color: var(--dim); width: 1rem; display: inline-block; transition: transform .15s; }
+.sub[open] summary::before { transform: rotate(90deg); }
+.sub summary:hover { background: var(--hover); }
+.sub summary .dim { margin-left: auto; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c, var(--dim)); background: color-mix(in srgb, var(--c, var(--dim)) 12%, transparent); border-radius: 999px; padding: .05rem .55rem; }
+.sub[open] summary { position: sticky; top: 0; background: var(--card); }
+.sub .list { padding-left: 1.55rem; }
+.sub .list li:last-child { border-bottom: none; }
+
 /* Scrollbars: thin, rounded, in the page's own colours (Firefox reads the first two lines, Chrome/Edge/Safari the rest). */
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--dim); }
-/* Header's right corner: where the page's state comes from, and the keys. */
-.corner { display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
-.chip { display: inline-flex; align-items: center; gap: .4rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .15rem .3rem .15rem .7rem; font-size: .9rem; }
-.chip .dim { font-size: .85rem; }
-.tag { font-size: .75rem; color: var(--dim); border: 1px solid var(--line); border-radius: .6rem; padding: 0 .45rem; }
-.chip button.small { border: 0; padding: .1rem .45rem; }
-/* Next brief, in one bar. */
-.brief-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1.2rem; padding: .6rem 1rem; }
-.brief-bar .facts { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; }
-.brief-bar .row { margin: 0; }
-a.button { display: inline-block; padding: .3rem .9rem; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; }
-.when summary { cursor: pointer; list-style: none; padding: .2rem .4rem; }
-.when[open] { flex-basis: 100%; }
+
 /* The brief's reading page. */
 .reading { max-width: 46rem; }
-a { color: var(--accent); }
-.brief h1 { font-size: 1.5rem; } .brief h2 { font-size: 1.25rem; margin-top: 2rem; } .brief h3 { font-size: 1.1rem; } .brief h4 { font-size: 1rem; margin: 1.2rem 0 .3rem; }
+.brief h1 { font-size: 1.5rem; } .brief h2 { font-size: 1.25rem; margin-top: 2rem; } .brief h3 { font-size: 1.1rem; margin: 1rem 0 .4rem; text-transform: none; letter-spacing: 0; color: inherit; font-weight: bold; } .brief h4 { font-size: 1rem; margin: 1.2rem 0 .3rem; }
 .brief blockquote { margin: .5rem 0; padding: .2rem .9rem; border-left: 3px solid var(--line); color: var(--dim); }
 .brief hr { border: 0; border-top: 1px solid var(--line); margin: 1.2rem 0; }
 .brief img, .brief pre { max-width: 100%; }
 .brief a.pic { font-size: .85rem; }
-.when summary::-webkit-details-marker { display: none; }
-.clock { font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -15,7 +15,7 @@
   {% for g in items|map(attribute=attr)|unique|reject("equalto", "") %}
   {% set members = items|selectattr(attr, "equalto", g)|list %}
   <details class="sub">
-    <summary>{{ g|capitalize }} <span class="dim">{{ members|length }}</span></summary>
+    <summary>{{ {"youtube": "YouTube"}.get(g, g|capitalize) }} <span class="dim">{{ members|length }}</span></summary>
     <ul class="list">{% for item in members %}{{ caller(item) }}{% endfor %}</ul>
   </details>
   {% endfor %}
@@ -28,9 +28,27 @@
     <h1>RSS4</h1>
     <p class="tagline">Daily digest in one place</p>
   </div>
+  {% if s %}
+  <section class="card brief-card">
+    <div class="part">
+      <div>
+        <div class="line"><small>Latest brief</small> <span class="value">{% if s.brief_name %}{{ s.brief_at }}{% else %}none yet{% endif %}</span></div>
+        {% if s.running %}<div class="size ok">● a brief is being made</div>{% elif s.brief_name and s.brief_size %}<div class="size">{{ s.brief_size }}</div>{% endif %}
+      </div>
+      {% if s.brief_name %}<a class="button" href="/brief">Read the latest brief</a>{% endif %}
+    </div>
+    <div class="part">
+      <div>
+        <div class="line"><small>Next brief</small> <span class="value">{% if until %}in {{ until.left }}{% else %}{{ s.next_run or "no timer" }}{% endif %}</span></div>
+        {% if until %}<div class="line size">at {{ s.next_run[11:] or s.next_run }}{% if until.pct is not none %} <progress max="100" value="{{ until.pct }}" title="{{ until.pct }}% of the wait since the latest brief, due {{ s.next_run }}">{{ until.pct }}%</progress>{% endif %}</div>{% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
   <div class="corner">
     <span class="chip" title="{% if remote %}{{ remote.host }}{% if made_at %}, as it was at {{ made_at }}{% endif %}. Read-only: lists and briefs are changed from the phone's page.{% elif s and not s.next_run %}No brief timer here. Briefs made on the VPS are not shown: xmd serve without --local shows the VPS.{% else %}This machine's own state.{% endif %}">
-      {% if remote %}<strong>VPS</strong> <span class="dim">{{ remote.host }}{% if made_at %} · {{ made_at[11:16] }}{% endif %}</span> <span class="tag">read-only</span>
+      <span class="dot{% if remote and remote.error %} off{% endif %}"></span>
+      {% if remote %}<strong>VPS</strong> <span class="tag">read-only</span>
       {% else %}<strong>This machine</strong>{% if s and not s.next_run %} <span class="tag">no timer</span>{% endif %}{% endif %}
       <span class="clock" title="The time when this page was made. Every time on the page is on this clock (timezone: in sources.yaml)">🕒 {{ clock }}</span>
       <form method="post" action="/do/refresh"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small" title="Refresh">↻</button></form>
@@ -55,15 +73,9 @@
 
 {% if s %}
 
-<section class="card brief-bar">
-  <div class="facts">
-    <span><span class="dim">Latest</span> {% if s.brief_name %}<strong>{{ s.brief_at }}</strong>{% if s.brief_size %} <span class="dim">· {{ s.brief_size }}</span>{% endif %}{% else %}none yet{% endif %}</span>
-    <span><span class="dim">Next</span> {{ s.next_run or "no timer" }}</span>
-    <span>{% if s.running %}<span class="ok">● a brief is being made</span>{% else %}<span class="dim">idle</span>{% endif %}</span>
-  </div>
-  <div class="row">
-    {% if s.brief_name %}<a class="button" href="/brief">Read the latest brief</a>{% endif %}
-    {% if not remote %}
+
+{% if not remote %}
+<div class="actions row">
     <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="24h"><button class="small" {% if s.running %}disabled{% endif %}>Run: last 24 h</button></form>
     <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="since"><button class="small" {% if s.running %}disabled{% endif %}>Run: since the last brief</button></form>
     <details class="when"{% if schedule %} open{% endif %}>
@@ -75,24 +87,23 @@
       </form>
       {% if schedule %}<p class="dim">Run this on the server, as root (this page never gets root):</p><pre>{{ schedule }}</pre>{% endif %}
     </details>
-    {% endif %}
-  </div>
-</section>
+</div>
+{% endif %}
 
 <div class="sources">
-<section class="card">
-  <h2>X to MD</h2>
+<section class="card src src-x">
+  <h2>X to MD <span class="total">{{ s.x_list.lines|length }} <small>following</small></span></h2>
+  <p class="meta">Last fetch <b>{{ s.x_fetched_at or "never" }}</b>{% if s.x_report %} · {{ s.x_report.sources }} accounts asked{% endif %}</p>
+  {% if s.x_report and not s.x_report.clean %}
   <dl>
-    <dt>Last fetch</dt><dd>{{ s.x_fetched_at or "never" }}{% if s.x_report %} <span class="dim">· {{ s.x_report.sources }} accounts asked</span>{% endif %}</dd>
-    {% if s.x_report and not s.x_report.clean %}
     <dt>Problems</dt>
     <dd><ul>
       {% for label, why in s.x_report.not_found %}<li>{{ label }}: not found ({{ why }})</li>{% endfor %}
       {% for label, why in s.x_report.failed %}<li>{{ label }}: {{ why }}</li>{% endfor %}
       {% for warning in s.x_report.warnings %}<li>{{ warning }}</li>{% endfor %}
     </ul></dd>
-    {% endif %}
   </dl>
+  {% endif %}
   <h3>Following ({{ s.x_list.lines|length }})</h3>
   {% call(line) grouped(s.x_list.lines, "group", "nobody yet") %}
     <li><span>@{{ line.key.lstrip("@") }}{% if line.options %} <span class="dim">{{ line.options }}</span>{% endif %}</span>
@@ -107,12 +118,14 @@
     <button>Follow</button>
   </form>
   {% endif %}
-  <p class="dim">Options (priority, levels, keywords) are edited in sources/x.md: this page keeps them as they are.</p>
+  <p class="hint">Options (priority, levels, keywords) are edited in sources/x.md: this page keeps them as they are.</p>
 </section>
 
-<section class="card">
-  <h2>Feeds <span class="dim">Substack, blogs, RSS</span></h2>
-  {% call(f) grouped(s.feeds|rejectattr("kind", "equalto", "youtube")|list, "section", "no feed yet") %}{% set line = f.line %}
+{% set rss_feeds = s.feeds|rejectattr("kind", "equalto", "youtube")|list %}
+<section class="card src src-feeds">
+  <h2>Feeds <span class="total">{{ rss_feeds|length }} <small>feeds</small></span></h2>
+  <p class="meta">Substack, blogs, RSS</p>
+  {% call(f) grouped(rss_feeds, "section", "no feed yet") %}{% set line = f.line %}
     <li><span>@{{ f.handle }} <span class="kind">{{ f.kind }}</span>{% if f.kind == "website" and f.title %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
   {% endcall %}
@@ -129,16 +142,17 @@
   {% endif %}
 </section>
 
-<section class="card">
-  <h2>YouTube <span class="dim">channels, in sources/yt.md</span></h2>
-  {% call(f) grouped(s.channels, "line.group", "no channel yet") %}{% set line = f.line %}
+{% set yt_in_rss = s.feeds|selectattr("kind", "equalto", "youtube")|list %}
+<section class="card src src-yt">
+  <h2>YouTube <span class="total">{{ s.channels|length + yt_in_rss|length }} <small>channels</small></span></h2>
+  <p class="meta">In sources/yt.md</p>
+  {% call(f) grouped(s.channels, "section", "no channel yet") %}{% set line = f.line %}
     <li><span>@{{ f.handle }}{% if f.title and f.title != f.handle %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/yt-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.yt_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
   {% endcall %}
-  {% set yt_in_rss = s.feeds|selectattr("kind", "equalto", "youtube")|list %}
   {% if yt_in_rss %}
   <p class="dim">Also in sources/rss.md:</p>
-  {% call(f) grouped(yt_in_rss, "line.group", "") %}{% set line = f.line %}
+  {% call(f) grouped(yt_in_rss, "section", "") %}{% set line = f.line %}
     <li><span>@{{ f.handle }} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
   {% endcall %}
@@ -152,7 +166,7 @@
     <button>Follow</button>
   </form>
   {% endif %}
-  <p class="dim">Its feed is found at the first fetch ("Fetch feeds now"); new videos join the brief's "New to read".</p>
+  <p class="hint">Its feed is found at the first fetch ("Fetch feeds now"); new videos join the brief's "New to read".</p>
 </section>
 
 </div>

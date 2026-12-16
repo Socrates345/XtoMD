@@ -67,6 +67,30 @@ def clock_now(tz) -> str:
     return f"{datetime.now(tz):%H:%M} {name.rpartition('/')[2].replace('_', ' ')}"
 
 
+def until_next(next_run: str, since: str, tz, now: datetime | None = None) -> dict:
+    """Time left until the next brief, as {"left": "2 h 40", "pct": 89}: `pct` is how far the wait from the latest
+    brief (`since`) to the next one has gone. Both are "YYYY-MM-DD HH:MM" on `tz`; {} when `next_run` is not one
+    (no timer, or a VPS's raw systemd text) or is past."""
+    try:
+        nxt = datetime.strptime(next_run, "%Y-%m-%d %H:%M").replace(tzinfo=tz)
+    except ValueError:
+        return {}
+    now = now or datetime.now(tz)
+    seconds = (nxt - now).total_seconds()
+    if seconds < 0:
+        return {}
+    hours, minutes = divmod(int(seconds // 60), 60)
+    out = {"left": f"{hours} h {minutes:02d}" if hours else f"{minutes} min", "pct": None}
+    try:
+        start = datetime.strptime(since, "%Y-%m-%d %H:%M").replace(tzinfo=tz)
+    except ValueError:
+        return out
+    span = (nxt - start).total_seconds()
+    if span > 0:
+        out["pct"] = max(0, min(100, round(100 * (now - start).total_seconds() / span)))
+    return out
+
+
 def timer_zone(unit: Path = REPO / "deploy" / "vps" / TIMER) -> str:
     """The clock the timer's OnCalendar line names (the last word of `OnCalendar=*-*-* 18:00:00 Europe/Paris`)."""
     try:
@@ -111,6 +135,7 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
             s=state, csrf=sessions.csrf[session], error=error, remote=remote,
             made_at=_hhmm(remote.made_at, tz) if remote and remote.made_at else "",
             clock=clock_now(tz),
+            until=until_next(state.next_run, state.brief_at, tz) if state else {},
             loaded_at=_hhmm(remote.loaded_at, tz) if remote and remote.loaded_at else "",
             message=MESSAGES.get(request.query_params.get("done", ""), ""),
             at=at if TIME.fullmatch(at) else "", schedule=schedule_command(at, zone) if at else "", zone=zone,

@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSS4</title>
+<style>:root { --bg: #f5f5f3; --card: #fff; --ink: #1d1d1f; --dim: #6e6e73; --line: #e3e1dc; --hover: #0000000a; --ok: #1f7a3a; --bad: #b3261e; --accent: #2b59c3; --on-accent: #fff;
+  --x: #52525b; --feeds: #c27803; --yt: #d32f2f; --shadow: 0 1px 2px rgb(0 0 0 / .05), 0 6px 18px rgb(0 0 0 / .05); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121214; --card: #1b1b1f; --ink: #ececef; --dim: #9a9aa1; --line: #2a2a30; --hover: #ffffff0a; --ok: #5cc27a; --bad: #ff7b72; --accent: #7aa2ff; --on-accent: #0c0c0e;
+    --x: #d4d4d8; --feeds: #f59e0b; --yt: #ef4444; --shadow: inset 0 1px 0 #ffffff0a, 0 8px 24px rgb(0 0 0 / .3); }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 84rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+header h1 { margin: 0; font-size: 1.8rem; letter-spacing: -.02em; line-height: 1.2; }
+.tagline { margin: .15rem 0 0; color: var(--dim); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
+h2 { margin: 0 0 .6rem; font-size: 1.1rem; }
+h3 { margin: 1rem 0 .3rem; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .9rem; margin: 0 0 .8rem; }
+dt { color: var(--dim); }
+dd { margin: 0; overflow-wrap: anywhere; }
+dd ul { margin: 0; padding-left: 1.1rem; }
+.list { list-style: none; margin: 0 0 .8rem; padding: 0; }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0; }
+form { margin: 0; }
+input { font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 0; }
+button { font: inherit; padding: .45rem .9rem; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; }
+button.small { padding: .2rem .6rem; font-size: .85rem; font-weight: normal; background: transparent; color: var(--dim); border: 1px solid var(--line); }
+button.small:hover { color: var(--ink); background: var(--hover); }
+button:disabled { opacity: .5; cursor: default; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .6rem; font-size: .85rem; }
+.dim { color: var(--dim); font-size: .9rem; }
+.ok { color: var(--ok); }
+.bad { color: var(--bad); }
+.kind { color: var(--dim); font-size: .75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; }
+.note { padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
+.note.ok { border-color: var(--ok); }
+.note.bad { border-color: var(--bad); }
+.note.source { justify-content: space-between; margin-bottom: 1rem; }
+code { font-size: .85rem; }
+a { color: var(--accent); }
+a.button { display: inline-block; padding: .4rem 1rem; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+a.button:hover, button:not(.small):hover { filter: brightness(1.08); }
+
+/* Header: the name, and in the top right corner where the page's state comes from, and the keys. */
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.3rem; }
+header .brief-card { margin: 0; }
+@media (min-width: 60rem) { header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } header .corner { grid-column: 3; justify-self: end; } }
+.corner { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.chip { display: inline-flex; align-items: center; gap: .5rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: .2rem .35rem .2rem .8rem; font-size: .88rem; box-shadow: var(--shadow); }
+.chip .dim { font-size: .85rem; }
+.chip button.small { border: 0; padding: .1rem .45rem; border-radius: 999px; }
+.dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); flex: none; }
+.dot.off { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent); }
+.tag { font-size: .72rem; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; }
+.clock { font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.keys { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 999px; font-size: .88rem; box-shadow: var(--shadow); }
+.keys[open] { border-radius: 14px; }
+.keys summary { cursor: pointer; padding: .3rem .8rem; list-style: none; }
+.keys summary::-webkit-details-marker { display: none; }
+.keys .panel { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 2; width: min(22rem, calc(100vw - 2.5rem)); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .3rem .8rem; box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
+
+/* The brief, one small card: the latest one (its size, its button) and the time left until the next one. */
+.brief-card { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; padding: .55rem 0; border-radius: 14px; }
+.brief-card .part { display: flex; align-items: center; gap: 1rem; padding: 0 1.1rem; }
+.brief-card .part + .part { border-left: 1px solid var(--line); }
+.brief-card .line { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.brief-card small { color: var(--dim); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+.brief-card .value { font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.brief-card .size { color: var(--dim); font-size: .78rem; }
+.brief-card a.button { padding: .25rem .75rem; font-size: .8rem; font-weight: 600; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.brief-card a.button:hover { filter: none; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.brief-card progress { width: 4.5rem; }
+progress { appearance: none; width: 100%; height: 5px; border: 0; border-radius: 6px; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
+.actions { margin: 0 0 1rem; }
+.when summary { cursor: pointer; list-style: none; padding: .2rem .4rem; }
+.when summary::-webkit-details-marker { display: none; }
+.when[open] { flex-basis: 100%; }
+
+/* The three sources (X, feeds, YouTube) side by side, each with its own colour; long lists scroll inside their card. */
+.sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.sources .card { margin: 0; min-width: 0; }
+.src { --c: var(--accent); border-top: 3px solid var(--c); }
+.src-x { --c: var(--x); } .src-feeds { --c: var(--feeds); } .src-yt { --c: var(--yt); }
+.src h2 { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .15rem; }
+.total { margin-left: auto; color: var(--c); font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.total small { color: var(--dim); font-size: .8rem; font-weight: normal; }
+.meta { color: var(--dim); font-size: .9rem; margin: 0 0 .8rem; }
+.meta b { color: var(--ink); font-weight: 500; }
+.hint { color: var(--dim); font-size: .78rem; margin: .8rem 0 0; padding-top: .7rem; border-top: 1px solid var(--line); }
+.sources .groups { max-height: 50vh; overflow-y: auto; padding-right: .4rem; margin-bottom: .8rem; }
+.sources .groups .list { margin: 0; }
+.sources .row input { flex: 1 1 9rem; }
+/* A list's `## groups`, each a foldable sub-section. */
+.sub summary { display: flex; align-items: center; cursor: pointer; list-style: none; padding: .42rem .55rem; border-radius: 8px; font-size: .92rem; font-weight: 600; }
+.sub summary::-webkit-details-marker { display: none; }
+.sub summary::before { content: "›"; color: var(--dim); width: 1rem; display: inline-block; transition: transform .15s; }
+.sub[open] summary::before { transform: rotate(90deg); }
+.sub summary:hover { background: var(--hover); }
+.sub summary .dim { margin-left: auto; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c, var(--dim)); background: color-mix(in srgb, var(--c, var(--dim)) 12%, transparent); border-radius: 999px; padding: .05rem .55rem; }
+.sub[open] summary { position: sticky; top: 0; background: var(--card); }
+.sub .list { padding-left: 1.55rem; }
+.sub .list li:last-child { border-bottom: none; }
+
+/* Scrollbars: thin, rounded, in the page's own colours (Firefox reads the first two lines, Chrome/Edge/Safari the rest). */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--dim); }
+
+/* The brief's reading page. */
+.reading { max-width: 46rem; }
+.brief h1 { font-size: 1.5rem; } .brief h2 { font-size: 1.25rem; margin-top: 2rem; } .brief h3 { font-size: 1.1rem; margin: 1rem 0 .4rem; text-transform: none; letter-spacing: 0; color: inherit; font-weight: bold; } .brief h4 { font-size: 1rem; margin: 1.2rem 0 .3rem; }
+.brief blockquote { margin: .5rem 0; padding: .2rem .9rem; border-left: 3px solid var(--line); color: var(--dim); }
+.brief hr { border: 0; border-top: 1px solid var(--line); margin: 1.2rem 0; }
+.brief img, .brief pre { max-width: 100%; }
+.brief a.pic { font-size: .85rem; }
+</style>
+</head>
+<body>
+
+<main>
+<header>
+  <div>
+    <h1>RSS4</h1>
+    <p class="tagline">Daily digest in one place</p>
+  </div>
+  
+  <section class="card brief-card">
+    <div class="part">
+      <div>
+        <div class="line"><small>Latest brief</small> <span class="value">2026-12-15 18:14</span></div>
+        <div class="size">~1060 lines · 392 pictures</div>
+      </div>
+      <a class="button" href="/brief">Read the latest brief</a>
+    </div>
+    <div class="part">
+      <div>
+        <div class="line"><small>Next brief</small> <span class="value">in 2 h 40</span></div>
+        <div class="line size">at 18:00 <progress max="100" value="89" title="89% of the wait since the latest brief, due 2026-12-16 18:00">89%</progress></div>
+      </div>
+    </div>
+  </section>
+  
+  <div class="corner">
+    <span class="chip" title="xmd-vps-status, as it was at 2026-12-16 15:20. Read-only: lists and briefs are changed from the phone's page.">
+      <span class="dot"></span>
+      <strong>VPS</strong> <span class="tag">read-only</span>
+      
+      <span class="clock" title="The time when this page was made. Every time on the page is on this clock (timezone: in sources.yaml)">🕒 15:20 Paris</span>
+      <form method="post" action="/do/refresh"><input type="hidden" name="csrf" value=""><button class="small" title="Refresh">↻</button></form>
+    </span>
+    
+    <details class="keys">
+      <summary>Keys <span class="ok">✓</span></summary>
+      <div class="panel">
+      <ul class="list">
+      <li><span>XMD_TWEETAPI_KEY</span><span class="ok">set</span></li>
+      </ul>
+      <p class="dim">Set in .env or sources.yaml on the server, never on this page.</p>
+      </div>
+    </details>
+    
+  </div>
+</header>
+
+
+
+
+
+
+
+
+
+
+<div class="sources">
+<section class="card src src-x">
+  <h2>X to MD <span class="total">293 <small>following</small></span></h2>
+  <p class="meta">Last fetch <b>2026-12-15 18:12</b> · 281 accounts asked</p>
+  
+  <h3>Following (293)</h3>
+  
+
+<div class="groups">
+  
+  
+  
+  
+  <details class="sub">
+    <summary>News <span class="dim">13</span></summary>
+    <ul class="list">
+    <li><span>@account0</span>
+      </li>
+  
+    <li><span>@account1</span>
+      </li>
+  
+    <li><span>@account2</span>
+      </li>
+  
+    <li><span>@account3</span>
+      </li>
+  
+    <li><span>@account4</span>
+      </li>
+  
+    <li><span>@account5</span>
+      </li>
+  
+    <li><span>@account6</span>
+      </li>
+  
+    <li><span>@account7</span>
+      </li>
+  
+    <li><span>@account8</span>
+      </li>
+  
+    <li><span>@account9</span>
+      </li>
+  
+    <li><span>@account10</span>
+      </li>
+  
+    <li><span>@account11</span>
+      </li>
+  
+    <li><span>@account12</span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>News switzerland <span class="dim">1</span></summary>
+    <ul class="list">
+    <li><span>@account0</span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Biz <span class="dim">81</span></summary>
+    <ul class="list">
+    <li><span>@account0</span>
+      </li>
+  
+    <li><span>@account1</span>
+      </li>
+  
+    <li><span>@account2</span>
+      </li>
+  
+    <li><span>@account3</span>
+      </li>
+  
+    <li><span>@account4</span>
+      </li>
+  
+    <li><span>@account5</span>
+      </li>
+  
+    <li><span>@account6</span>
+      </li>
+  
+    <li><span>@account7</span>
+      </li>
+  
+    <li><span>@account8</span>
+      </li>
+  
+    <li><span>@account9</span>
+      </li>
+  
+    <li><span>@account10</span>
+      </li>
+  
+    <li><span>@account11</span>
+      </li>
+  
+    <li><span>@account12</span>
+      </li>
+  
+    <li><span>@account13</span>
+      </li>
+  
+    <li><span>@account14</span>
+      </li>
+  
+    <li><span>@account15</span>
+      </li>
+  
+    <li><span>@account16</span>
+      </li>
+  
+    <li><span>@account17</span>
+      </li>
+  
+    <li><span>@account18</span>
+      </li>
+  
+    <li><span>@account19</span>
+      </li>
+  
+    <li><span>@account20</span>
+      </li>
+  
+    <li><span>@account21</span>
+      </li>
+  
+    <li><span>@account22</span>
+      </li>
+  
+    <li><span>@account23</span>
+      </li>
+  
+    <li><span>@account24</span>
+      </li>
+  
+    <li><span>@account25</span>
+      </li>
+  
+    <li><span>@account26</span>
+      </li>
+  
+    <li><span>@account27</span>
+      </li>
+  
+    <li><span>@account28</span>
+      </li>
+  
+    <li><span>@account29</span>
+      </li>
+  
+    <li><span>@account30</span>
+      </li>
+  
+    <li><span>@account31</span>
+      </li>
+  
+    <li><span>@account32</span>
+      </li>
+  
+    <li><span>@account33</span>
+      </li>
+  
+    <li><span>@account34</span>
+      </li>
+  
+    <li><span>@account35</span>
+      </li>
+  
+    <li><span>@account36</span>
+      </li>
+  
+    <li><span>@account37</span>
+      </li>
+  
+    <li><span>@account38</span>
+      </li>
+  
+    <li><span>@account39</span>
+      </li>
+  
+    <li><span>@account40</span>
+      </li>
+  
+    <li><span>@account41</span>
+      </li>
+  
+    <li><span>@account42</span>
+      </li>
+  
+    <li><span>@account43</span>
+      </li>
+  
+    <li><span>@account44</span>
+      </li>
+  
+    <li><span>@account45</span>
+      </li>
+  
+    <li><span>@account46</span>
+      </li>
+  
+    <li><span>@account47</span>
+      </li>
+  
+    <li><span>@account48</span>
+      </li>
+  
+    <li><span>@account49</span>
+      </li>
+  
+    <li><span>@account50</span>
+      </li>
+  
+    <li><span>@account51</span>
+      </li>
+  
+    <li><span>@account52</span>
+      </li>
+  
+    <li><span>@account53</span>
+      </li>
+  
+    <li><span>@account54</span>
+      </li>
+  
+    <li><span>@account55</span>
+      </li>
+  
+    <li><span>@account56</span>
+      </li>
+  
+    <li><span>@account57</span>
+      </li>
+  
+    <li><span>@account58</span>
+      </li>
+  
+    <li><span>@account59</span>
+      </li>
+  
+    <li><span>@account60</span>
+      </li>
+  
+    <li><span>@account61</span>
+      </li>
+  
+    <li><span>@account62</span>
+      </li>
+  
+    <li><span>@account63</span>
+      </li>
+  
+    <li><span>@account64</span>
+      </li>
+  
+    <li><span>@account65</span>
+      </li>
+  
+    <li><span>@account66</span>
+      </li>
+  
+    <li><span>@account67</span>
+      </li>
+  
+    <li><span>@account68</span>
+      </li>
+  
+    <li><span>@account69</span>
+      </li>
+  
+    <li><span>@account70</span>
+      </li>
+  
+    <li><span>@account71</span>
+      </li>
+  
+    <li><span>@account72</span>
+      </li>
+  
+    <li><span>@account73</span>
+      </li>
+  
+    <li><span>@account74</span>
+      </li>
+  
+    <li><span>@account75</span>
+      </li>
+  
+    <li><span>@account76</span>
+      </li>
+  
+    <li><span>@account77</span>
+      </li>
+  
+    <li><span>@account78</span>
+      </li>
+  
+    <li><span>@account79</span>
+      </li>
+  
+    <li><span>@account80</span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Invests <span class="dim">25</span></summary>
+    <ul class="list">
+    <li><span>@account0</span>
+      </li>
+  
+    <li><span>@account1</span>
+      </li>
+  
+    <li><span>@account2</span>
+      </li>
+  
+    <li><span>@account3</span>
+      </li>
+  
+    <li><span>@account4</span>
+      </li>
+  
+    <li><span>@account5</span>
+      </li>
+  
+    <li><span>@account6</span>
+      </li>
+  
+    <li><span>@account7</span>
+      </li>
+  
+    <li><span>@account8</span>
+      </li>
+  
+    <li><span>@account9</span>
+      </li>
+  
+    <li><span>@account10</span>
+      </li>
+  
+    <li><span>@account11</span>
+      </li>
+  
+    <li><span>@account12</span>
+      </li>
+  
+    <li><span>@account13</span>
+      </li>
+  
+    <li><span>@account14</span>
+      </li>
+  
+    <li><span>@account15</span>
+      </li>
+  
+    <li><span>@account16</span>
+      </li>
+  
+    <li><span>@account17</span>
+      </li>
+  
+    <li><span>@account18</span>
+      </li>
+  
+    <li><span>@account19</span>
+      </li>
+  
+    <li><span>@account20</span>
+      </li>
+  
+    <li><span>@account21</span>
+      </li>
+  
+    <li><span>@account22</span>
+      </li>
+  
+    <li><span>@account23</span>
+      </li>
+  
+    <li><span>@account24</span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Science &amp; ai <span class="dim">64</span></summary>
+    <ul class="list">
+    <li><span>@account0</span>
+      </li>
+  
+    <li><span>@account1</span>
+      </li>
+  
+    <li><span>@account2</span>
+      </li>
+  
+    <li><span>@account3</span>
+      </li>
+  
+    <li><span>@account4</span>
+      </li>
+  
+    <li><span>@account5</span>
+      </li>
+  
+    <li><span>@account6</span>
+      </li>
+  
+    <li><span>@account7</span>
+      </li>
+  
+    <li><span>@account8</span>
+      </li>
+  
+    <li><span>@account9</span>
+      </li>
+  
+    <li><span>@account10</span>
+      </li>
+  
+    <li><span>@account11</span>
+      </li>
+  
+    <li><span>@account12</span>
+      </li>
+  
+    <li><span>@account13</span>
+      </li>
+  
+    <li><span>@account14</span>
+      </li>
+  
+    <li><span>@account15</span>
+      </li>
+  
+    <li><span>@account16</span>
+      </li>
+  
+    <li><span>@account17</span>
+      </li>
+  
+    <li><span>@account18</span>
+      </li>
+  
+    <li><span>@account19</span>
+      </li>
+  
+    <li><span>@account20</span>
+      </li>
+  
+    <li><span>@account21</span>
+      </li>
+  
+    <li><span>@account22</span>
+      </li>
+  
+    <li><span>@account23</span>
+      </li>
+  
+    <li><span>@account24</span>
+      </li>
+  
+    <li><span>@account25</span>
+      </li>
+  
+    <li><span>@account26</span>
+      </li>
+  
+    <li><span>@account27</span>
+      </li>
+  
+    <li><span>@account28</span>
+      </li>
+  
+    <li><span>@account29</span>
+      </li>
+  
+    <li><span>@account30</span>
+      </li>
+  
+    <li><span>@account31</span>
+      </li>
+  
+    <li><span>@account32</span>
+      </li>
+  
+    <li><span>@account33</span>
+      </li>
+  
+    <li><span>@account34</span>
+      </li>
+  
+    <li><span>@account35</span>
+      </li>
+  
+    <li><span>@account36</span>
+      </li>
+  
+    <li><span>@account37</span>
+      </li>
+  
+    <li><span>@account38</span>
+      </li>
+  
+    <li><span>@account39</span>
+      </li>
+  
+    <li><span>@account40</span>
+      </li>
+  
+    <li><span>@account41</span>
+      </li>
+  
+    <li><span>@account42</span>
+      </li>
+  
+    <li><span>@account43</span>
+      </li>
+  
+    <li><span>@account44</span>
+      </li>
+  
+    <li><span>@account45</span>
+      </li>
+  
+    <li><span>@account46</span>
+      </li>
+  
+    <li><span>@account47</span>
+      </li>
+  
+    <li><span>@account48</span>
+      </li>
+  
+    <li><span>@account49</span>
+      </li>
+  
+    <li><span>@account50</span>
+      </li>
+  
+    <li><span>@account51</span>
+      </li>
+  
+    <li><span>@account52</span>
+      </li>
+  
+    <li><span>@account53</span>
+      </li>
+  
+    <li><span>@account54</span>
+      </li>
+  
+    <li><span>@account55</span>
+      </li>
+  
+    <li><span>@account56</span>
+      </li>
+  
+    <li><span>@account57</span>
+      </li>
+  
+    <li><span>@account58</span>
+      </li>
+  
+    <li><span>@account59</span>
+      </li>
+  
+    <li><span>@account60</span>
+      </li>
+  
+    <li><span>@account61</span>
+      </li>
+  
+    <li><span>@account62</span>
+      </li>
+  
+    <li><span>@account63</span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Punks, xmr <span class="dim">72</span></summary>
+    <ul class="list">
+    <li><span>@account0</span>
+      </li>
+  
+    <li><span>@account1</span>
+      </li>
+  
+    <li><span>@account2</span>
+      </li>
+  
+    <li><span>@account3</span>
+      </li>
+  
+    <li><span>@account4</span>
+      </li>
+  
+    <li><span>@account5</span>
+      </li>
+  
+    <li><span>@account6</span>
+      </li>
+  
+    <li><span>@account7</span>
+      </li>
+  
+    <li><span>@account8</span>
+      </li>
+  
+    <li><span>@account9</span>
+      </li>
+  
+    <li><span>@account10</span>
+      </li>
+  
+    <li><span>@account11</span>
+      </li>
+  
+    <li><span>@account12</span>
+      </li>
+  
+    <li><span>@account13</span>
+      </li>
+  
+    <li><span>@account14</span>
+      </li>
+  
+    <li><span>@account15</span>
+      </li>
+  
+    <li><span>@account16</span>
+      </li>
+  
+    <li><span>@account17</span>
+      </li>
+  
+    <li><span>@account18</span>
+      </li>
+  
+    <li><span>@account19</span>
+      </li>
+  
+    <li><span>@account20</span>
+      </li>
+  
+    <li><span>@account21</span>
+      </li>
+  
+    <li><span>@account22</span>
+      </li>
+  
+    <li><span>@account23</span>
+      </li>
+  
+    <li><span>@account24</span>
+      </li>
+  
+    <li><span>@account25</span>
+      </li>
+  
+    <li><span>@account26</span>
+      </li>
+  
+    <li><span>@account27</span>
+      </li>
+  
+    <li><span>@account28</span>
+      </li>
+  
+    <li><span>@account29</span>
+      </li>
+  
+    <li><span>@account30</span>
+      </li>
+  
+    <li><span>@account31</span>
+      </li>
+  
+    <li><span>@account32</span>
+      </li>
+  
+    <li><span>@account33</span>
+      </li>
+  
+    <li><span>@account34</span>
+      </li>
+  
+    <li><span>@account35</span>
+      </li>
+  
+    <li><span>@account36</span>
+      </li>
+  
+    <li><span>@account37</span>
+      </li>
+  
+    <li><span>@account38</span>
+      </li>
+  
+    <li><span>@account39</span>
+      </li>
+  
+    <li><span>@account40</span>
+      </li>
+  
+    <li><span>@account41</span>
+      </li>
+  
+    <li><span>@account42</span>
+      </li>
+  
+    <li><span>@account43</span>
+      </li>
+  
+    <li><span>@account44</span>
+      </li>
+  
+    <li><span>@account45</span>
+      </li>
+  
+    <li><span>@account46</span>
+      </li>
+  
+    <li><span>@account47</span>
+      </li>
+  
+    <li><span>@account48</span>
+      </li>
+  
+    <li><span>@account49</span>
+      </li>
+  
+    <li><span>@account50</span>
+      </li>
+  
+    <li><span>@account51</span>
+      </li>
+  
+    <li><span>@account52</span>
+      </li>
+  
+    <li><span>@account53</span>
+      </li>
+  
+    <li><span>@account54</span>
+      </li>
+  
+    <li><span>@account55</span>
+      </li>
+  
+    <li><span>@account56</span>
+      </li>
+  
+    <li><span>@account57</span>
+      </li>
+  
+    <li><span>@account58</span>
+      </li>
+  
+    <li><span>@account59</span>
+      </li>
+  
+    <li><span>@account60</span>
+      </li>
+  
+    <li><span>@account61</span>
+      </li>
+  
+    <li><span>@account62</span>
+      </li>
+  
+    <li><span>@account63</span>
+      </li>
+  
+    <li><span>@account64</span>
+      </li>
+  
+    <li><span>@account65</span>
+      </li>
+  
+    <li><span>@account66</span>
+      </li>
+  
+    <li><span>@account67</span>
+      </li>
+  
+    <li><span>@account68</span>
+      </li>
+  
+    <li><span>@account69</span>
+      </li>
+  
+    <li><span>@account70</span>
+      </li>
+  
+    <li><span>@account71</span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Spammer but interesting <span class="dim">37</span></summary>
+    <ul class="list">
+    <li><span>@account0</span>
+      </li>
+  
+    <li><span>@account1</span>
+      </li>
+  
+    <li><span>@account2</span>
+      </li>
+  
+    <li><span>@account3</span>
+      </li>
+  
+    <li><span>@account4</span>
+      </li>
+  
+    <li><span>@account5</span>
+      </li>
+  
+    <li><span>@account6</span>
+      </li>
+  
+    <li><span>@account7</span>
+      </li>
+  
+    <li><span>@account8</span>
+      </li>
+  
+    <li><span>@account9</span>
+      </li>
+  
+    <li><span>@account10</span>
+      </li>
+  
+    <li><span>@account11</span>
+      </li>
+  
+    <li><span>@account12</span>
+      </li>
+  
+    <li><span>@account13</span>
+      </li>
+  
+    <li><span>@account14</span>
+      </li>
+  
+    <li><span>@account15</span>
+      </li>
+  
+    <li><span>@account16</span>
+      </li>
+  
+    <li><span>@account17</span>
+      </li>
+  
+    <li><span>@account18</span>
+      </li>
+  
+    <li><span>@account19</span>
+      </li>
+  
+    <li><span>@account20</span>
+      </li>
+  
+    <li><span>@account21</span>
+      </li>
+  
+    <li><span>@account22</span>
+      </li>
+  
+    <li><span>@account23</span>
+      </li>
+  
+    <li><span>@account24</span>
+      </li>
+  
+    <li><span>@account25</span>
+      </li>
+  
+    <li><span>@account26</span>
+      </li>
+  
+    <li><span>@account27</span>
+      </li>
+  
+    <li><span>@account28</span>
+      </li>
+  
+    <li><span>@account29</span>
+      </li>
+  
+    <li><span>@account30</span>
+      </li>
+  
+    <li><span>@account31</span>
+      </li>
+  
+    <li><span>@account32</span>
+      </li>
+  
+    <li><span>@account33</span>
+      </li>
+  
+    <li><span>@account34</span>
+      </li>
+  
+    <li><span>@account35</span>
+      </li>
+  
+    <li><span>@account36</span>
+      </li>
+  </ul>
+  </details>
+  
+  
+</div>
+
+  
+  <p class="hint">Options (priority, levels, keywords) are edited in sources/x.md: this page keeps them as they are.</p>
+</section>
+
+
+<section class="card src src-feeds">
+  <h2>Feeds <span class="total">33 <small>feeds</small></span></h2>
+  <p class="meta">Substack, blogs, RSS</p>
+  
+
+<div class="groups">
+  
+  
+  
+  
+  <details class="sub">
+    <summary>Website <span class="dim">13</span></summary>
+    <ul class="list">
+    <li><span>@feed0 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed1 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed2 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed3 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed4 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed5 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed6 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed7 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed8 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed9 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed10 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed11 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed12 <span class="kind">website</span> <span class="dim">12 posts</span></span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Ai &amp; science <span class="dim">7</span></summary>
+    <ul class="list">
+    <li><span>@feed0 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed1 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed2 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed3 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed4 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed5 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed6 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Biz <span class="dim">8</span></summary>
+    <ul class="list">
+    <li><span>@feed0 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed1 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed2 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed3 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed4 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed5 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed6 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed7 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Culture <span class="dim">1</span></summary>
+    <ul class="list">
+    <li><span>@feed0 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  </ul>
+  </details>
+  
+  
+  <details class="sub">
+    <summary>Philo, psycho <span class="dim">4</span></summary>
+    <ul class="list">
+    <li><span>@feed0 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed1 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed2 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed3 <span class="kind">substack</span> <span class="dim">12 posts</span></span>
+      </li>
+  </ul>
+  </details>
+  
+  
+</div>
+
+  
+</section>
+
+
+<section class="card src src-yt">
+  <h2>YouTube <span class="total">277 <small>channels</small></span></h2>
+  <p class="meta">In sources/yt.md</p>
+  
+
+<div class="groups">
+  
+  
+  
+  
+  <details class="sub">
+    <summary>YouTube <span class="dim">277</span></summary>
+    <ul class="list">
+    <li><span>@feed0 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed1 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed2 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed3 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed4 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed5 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed6 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed7 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed8 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed9 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed10 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed11 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed12 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed13 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed14 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed15 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed16 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed17 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed18 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed19 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed20 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed21 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed22 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed23 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed24 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed25 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed26 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed27 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed28 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed29 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed30 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed31 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed32 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed33 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed34 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed35 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed36 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed37 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed38 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed39 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed40 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed41 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed42 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed43 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed44 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed45 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed46 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed47 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed48 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed49 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed50 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed51 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed52 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed53 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed54 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed55 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed56 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed57 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed58 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed59 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed60 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed61 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed62 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed63 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed64 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed65 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed66 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed67 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed68 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed69 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed70 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed71 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed72 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed73 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed74 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed75 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed76 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed77 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed78 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed79 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed80 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed81 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed82 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed83 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed84 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed85 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed86 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed87 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed88 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed89 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed90 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed91 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed92 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed93 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed94 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed95 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed96 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed97 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed98 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed99 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed100 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed101 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed102 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed103 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed104 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed105 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed106 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed107 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed108 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed109 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed110 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed111 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed112 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed113 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed114 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed115 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed116 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed117 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed118 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed119 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed120 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed121 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed122 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed123 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed124 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed125 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed126 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed127 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed128 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed129 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed130 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed131 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed132 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed133 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed134 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed135 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed136 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed137 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed138 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed139 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed140 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed141 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed142 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed143 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed144 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed145 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed146 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed147 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed148 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed149 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed150 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed151 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed152 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed153 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed154 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed155 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed156 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed157 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed158 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed159 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed160 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed161 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed162 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed163 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed164 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed165 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed166 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed167 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed168 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed169 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed170 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed171 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed172 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed173 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed174 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed175 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed176 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed177 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed178 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed179 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed180 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed181 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed182 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed183 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed184 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed185 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed186 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed187 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed188 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed189 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed190 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed191 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed192 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed193 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed194 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed195 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed196 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed197 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed198 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed199 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed200 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed201 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed202 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed203 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed204 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed205 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed206 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed207 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed208 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed209 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed210 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed211 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed212 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed213 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed214 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed215 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed216 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed217 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed218 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed219 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed220 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed221 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed222 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed223 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed224 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed225 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed226 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed227 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed228 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed229 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed230 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed231 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed232 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed233 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed234 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed235 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed236 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed237 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed238 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed239 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed240 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed241 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed242 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed243 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed244 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed245 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed246 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed247 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed248 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed249 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed250 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed251 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed252 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed253 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed254 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed255 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed256 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed257 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed258 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed259 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed260 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed261 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed262 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed263 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed264 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed265 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed266 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed267 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed268 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed269 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed270 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed271 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed272 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed273 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed274 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed275 <span class="dim">12 posts</span></span>
+      </li>
+  
+    <li><span>@feed276 <span class="dim">12 posts</span></span>
+      </li>
+  </ul>
+  </details>
+  
+  
+</div>
+
+  
+  
+  <p class="hint">Its feed is found at the first fetch ("Fetch feeds now"); new videos join the brief's "New to read".</p>
+</section>
+
+</div>
+
+
+</main>
+</body>
+</html>

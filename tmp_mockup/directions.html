@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSS4 — three directions</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0c0e; color: #ececef; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.picker { position: sticky; top: 0; z-index: 9; display: flex; gap: .5rem; align-items: center; padding: .7rem 1.25rem; background: #0c0c0ee6; backdrop-filter: blur(6px); border-bottom: 1px solid #2a2a2f; }
+.picker a { color: #ececef; text-decoration: none; padding: .3rem .8rem; border: 1px solid #2e2e33; border-radius: 999px; font-size: .9rem; }
+.picker a:hover { border-color: #7aa2ff; }
+.picker span { color: #9a9aa1; font-size: .85rem; margin-left: auto; }
+.label { max-width: 84rem; margin: 2.5rem auto .6rem; padding: 0 1.25rem; }
+.label h2 { margin: 0; font-size: 1.3rem; }
+.label p { margin: .2rem 0 0; color: #9a9aa1; font-size: .92rem; max-width: 60rem; }
+.frame { max-width: 86rem; margin: 0 auto 2rem; border: 1px dashed #333; border-radius: 14px; overflow: hidden; }
+ul { list-style: none; margin: 0; padding: 0; }
+details summary { list-style: none; cursor: pointer; }
+details summary::-webkit-details-marker { display: none; }
+
+/* ============ A. POLISHED: same layout, more depth & colour ============ */
+.A { --bg:#121214; --card:#1b1b1f; --card2:#202026; --ink:#ececef; --dim:#9a9aa1; --line:#2a2a30; --accent:#7aa2ff; --x:#e7e7ea; --rss:#f59e0b; --yt:#ef4444; --ok:#5cc27a;
+  background: radial-gradient(1200px 400px at 10% -10%, #7aa2ff14, transparent 60%), var(--bg); padding: 1.5rem; }
+.A header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1.2rem; }
+.A h1 { margin:0; font-size:1.8rem; letter-spacing:-.02em; display:flex; align-items:center; gap:.55rem; }
+.A h1 .logo { width:1.9rem; height:1.9rem; border-radius:8px; background:linear-gradient(135deg,#7aa2ff,#a78bfa); display:grid; place-items:center; font-size:1rem; color:#0c0c0e; }
+.A .tagline { margin:.15rem 0 0 2.45rem; color:var(--dim); }
+.A .corner { display:flex; gap:.5rem; }
+.A .chip { display:inline-flex; gap:.5rem; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:.25rem .5rem .25rem .8rem; font-size:.88rem; box-shadow:0 1px 0 #ffffff08 inset; }
+.A .dot { width:.5rem; height:.5rem; border-radius:50%; background:var(--ok); box-shadow:0 0 0 3px #5cc27a26; }
+.A .tag { font-size:.72rem; color:var(--dim); border:1px solid var(--line); border-radius:999px; padding:0 .45rem; }
+.A .dim { color:var(--dim); font-size:.9rem; }
+.A .card { background:linear-gradient(180deg,var(--card2),var(--card)); border:1px solid var(--line); border-radius:14px; padding:1.1rem 1.2rem; box-shadow:0 1px 0 #ffffff0a inset, 0 8px 24px #0000004d; }
+.A .bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.1rem; border-left:3px solid var(--accent); }
+.A .bar .facts { display:flex; gap:1.6rem; align-items:center; }
+.A .stat small { display:block; color:var(--dim); font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; }
+.A .stat b { font-size:1.05rem; font-variant-numeric:tabular-nums; }
+.A .btn { background:linear-gradient(180deg,#8eb0ff,#6a92f5); color:#0c0c0e; font-weight:600; padding:.5rem 1.1rem; border-radius:10px; text-decoration:none; box-shadow:0 4px 14px #7aa2ff40; }
+.A .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1.1rem; align-items:start; }
+.A h2 { margin:0 0 .7rem; font-size:1.1rem; display:flex; align-items:center; gap:.55rem; }
+.A .ico { width:1.6rem; height:1.6rem; border-radius:7px; display:grid; place-items:center; font-size:.85rem; font-weight:700; }
+.A .ico.x { background:#e7e7ea1a; color:var(--x); } .A .ico.rss { background:#f59e0b22; color:var(--rss); } .A .ico.yt { background:#ef444422; color:var(--yt); }
+.A .meta { color:var(--dim); font-size:.9rem; margin-bottom:.8rem; }
+.A .meta b { color:var(--ink); font-weight:500; }
+.A h3 { font-size:.75rem; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:.9rem 0 .3rem; }
+.A details { border-radius:8px; }
+.A details summary { display:flex; justify-content:space-between; align-items:center; padding:.45rem .6rem; border-radius:8px; font-weight:600; font-size:.92rem; }
+.A details summary:hover { background:#ffffff08; }
+.A details summary::before { content:"›"; color:var(--dim); margin-right:.5rem; transition:transform .15s; display:inline-block; }
+.A details[open] summary::before { transform:rotate(90deg); }
+.A details summary .name { flex:1; }
+.A .count { font-size:.75rem; font-variant-numeric:tabular-nums; color:var(--dim); background:#ffffff0d; border-radius:999px; padding:.05rem .55rem; }
+.A .x .count { color:var(--x); } .A .rss-card .count { color:var(--rss); background:#f59e0b14; } .A .yt-card .count { color:var(--yt); background:#ef444414; }
+.A .hint { color:var(--dim); font-size:.85rem; margin:.8rem 0 0; padding-top:.7rem; border-top:1px solid var(--line); }
+
+/* ============ B. DASHBOARD: hero brief, stat tiles, chips ============ */
+.B { --bg:#0f1115; --card:#161920; --ink:#e8eaf0; --dim:#8b91a1; --line:#252a35; --accent:#7aa2ff; --ok:#4ade80; padding:1.5rem; background:var(--bg); }
+.B .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.2rem; }
+.B .brand { display:flex; align-items:baseline; gap:.7rem; }
+.B h1 { margin:0; font-size:1.4rem; font-weight:800; letter-spacing:-.02em; }
+.B .brand span { color:var(--dim); font-size:.9rem; }
+.B .status { display:flex; gap:.4rem; font-size:.85rem; }
+.B .pill { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:.2rem .7rem; color:var(--dim); }
+.B .pill b { color:var(--ink); font-weight:600; }
+.B .pill.ok { color:var(--ok); border-color:#4ade8040; }
+.B .hero { display:grid; grid-template-columns:1.4fr repeat(3,1fr); gap:1rem; margin-bottom:1rem; }
+.B .tile { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:1rem 1.2rem; }
+.B .tile small { color:var(--dim); font-size:.78rem; text-transform:uppercase; letter-spacing:.07em; }
+.B .tile .big { font-size:1.7rem; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.2; margin:.25rem 0; }
+.B .tile .sub { color:var(--dim); font-size:.85rem; }
+.B .tile.main { background:linear-gradient(135deg,#1e2a4a,#161920 70%); border-color:#7aa2ff40; display:flex; flex-direction:column; justify-content:space-between; }
+.B .tile.main .row { display:flex; justify-content:space-between; align-items:flex-end; margin-top:.6rem; }
+.B .btn { background:var(--accent); color:#0f1115; font-weight:700; padding:.5rem 1rem; border-radius:10px; text-decoration:none; }
+.B .progress { height:6px; border-radius:6px; background:#ffffff10; margin-top:.6rem; overflow:hidden; }
+.B .progress i { display:block; height:100%; width:4%; background:var(--accent); }
+.B .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; align-items:start; }
+.B .src { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+.B .src .head { padding:.9rem 1.1rem .7rem; border-top:3px solid var(--c); display:flex; justify-content:space-between; align-items:center; }
+.B .src h2 { margin:0; font-size:1.05rem; }
+.B .src .total { font-size:1.4rem; font-weight:700; color:var(--c); font-variant-numeric:tabular-nums; }
+.B .src .total small { font-size:.75rem; color:var(--dim); font-weight:400; margin-left:.25rem; }
+.B .src .meta { padding:0 1.1rem .8rem; color:var(--dim); font-size:.85rem; border-bottom:1px solid var(--line); }
+.B .chips { display:flex; flex-wrap:wrap; gap:.45rem; padding:.9rem 1.1rem; }
+.B .chips button { font:inherit; font-size:.85rem; color:var(--ink); background:#ffffff08; border:1px solid var(--line); border-radius:999px; padding:.25rem .4rem .25rem .75rem; cursor:pointer; display:inline-flex; gap:.45rem; align-items:center; }
+.B .chips button:hover { border-color:var(--c); }
+.B .chips button b { font-size:.72rem; background:color-mix(in srgb, var(--c) 22%, transparent); color:var(--c); border-radius:999px; padding:0 .45rem; font-variant-numeric:tabular-nums; }
+.B .hint { padding:0 1.1rem 1rem; color:var(--dim); font-size:.82rem; }
+
+/* ============ C. EDITORIAL: a newspaper masthead for a daily digest ============ */
+.C { --bg:#16140f; --paper:#1d1a14; --ink:#ede6d6; --dim:#a39a86; --line:#3a3427; --accent:#e0a458; padding:1.8rem 2rem; background:var(--bg); font-family: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif; }
+.C .mast { text-align:center; border-bottom:3px double var(--line); padding-bottom:.9rem; }
+.C .strap { display:flex; justify-content:space-between; font:500 .78rem/1 system-ui, sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); padding-bottom:.6rem; margin-bottom:.9rem; }
+.C .strap b { color:var(--ink); font-weight:600; }
+.C h1 { margin:0; font-size:3.2rem; line-height:1; font-weight:700; letter-spacing:-.01em; }
+.C .tagline { margin:.4rem 0 0; font-style:italic; color:var(--dim); }
+.C .lead { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1rem 0; border-bottom:1px solid var(--line); margin-bottom:1.4rem; }
+.C .lead p { margin:0; font-size:1.15rem; }
+.C .lead p .dim { color:var(--dim); font-size:.95rem; }
+.C .btn { font:600 .95rem system-ui, sans-serif; color:#16140f; background:var(--accent); padding:.55rem 1.2rem; border-radius:3px; text-decoration:none; white-space:nowrap; }
+.C .cols { display:grid; grid-template-columns:repeat(3,1fr); }
+.C .col { padding:0 1.4rem; border-left:1px solid var(--line); }
+.C .col:first-child { padding-left:0; border-left:0; }
+.C .col:last-child { padding-right:0; }
+.C .kicker { font:600 .72rem system-ui, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); }
+.C h2 { margin:.15rem 0 .2rem; font-size:1.6rem; }
+.C .meta { color:var(--dim); font-style:italic; font-size:.95rem; margin-bottom:.8rem; }
+.C details summary { display:flex; align-items:baseline; gap:.4rem; padding:.42rem 0; border-bottom:1px dotted var(--line); font-size:1.02rem; }
+.C details summary .name { flex:0 1 auto; }
+.C details summary .lead-dots { flex:1; border-bottom:1px dotted #5a5140; transform:translateY(-.25rem); }
+.C details summary .n { font:500 .85rem system-ui, sans-serif; color:var(--dim); font-variant-numeric:tabular-nums; }
+.C .hint { color:var(--dim); font-size:.9rem; font-style:italic; margin-top:.9rem; }
+</style>
+</head>
+<body>
+<nav class="picker"><a href="#a">A · Polished</a><a href="#b">B · Dashboard</a><a href="#c">C · Editorial</a><span>Mockup only, data from the 15:21 screenshot</span></nav>
+
+<!-- ======================= A ======================= -->
+<div class="label" id="a"><h2>A · Polished</h2><p>Same layout and markup, more depth: soft gradients and shadows, a colour per source (X white, feeds amber, YouTube red), counts in small badges, rotating chevrons, labels in small caps. Almost CSS only, lowest risk.</p></div>
+<div class="frame"><div class="A">
+  <header>
+    <div><h1><span class="logo">◆</span>RSS4</h1><p class="tagline">Daily digest in one place</p></div>
+    <div class="corner">
+      <span class="chip"><span class="dot"></span><b>VPS</b> <span class="dim">xmd-vps-status · 15:20</span> <span class="tag">read-only</span> <span>🕒 15:20 Paris</span> <span class="dim">↻</span></span>
+      <span class="chip" style="padding-right:.8rem">Keys <span style="color:var(--ok)">✓</span></span>
+    </div>
+  </header>
+  <section class="card bar">
+    <div class="facts">
+      <div class="stat"><small>Latest</small><b>2026-12-15 18:14</b></div>
+      <div class="stat"><small>Size</small><b>~1060 lines · 392 pics</b></div>
+      <div class="stat"><small>Next</small><b>2026-12-16 18:00</b></div>
+      <div class="stat"><small>State</small><b class="dim">idle</b></div>
+    </div>
+    <a class="btn" href="#a">Read the latest brief →</a>
+  </section>
+  <div class="grid">
+    <section class="card x">
+      <h2><span class="ico x">𝕏</span>X to MD</h2>
+      <div class="meta">Last fetch <b>2026-12-15 18:12</b> · 281 accounts asked</div>
+      <h3>Following · 293</h3>
+      <details><summary><span class="name">News</span><span class="count">13</span></summary></details>
+      <details><summary><span class="name">News switzerland</span><span class="count">1</span></summary></details>
+      <details><summary><span class="name">Biz</span><span class="count">81</span></summary></details>
+      <details><summary><span class="name">Invests</span><span class="count">25</span></summary></details>
+      <details><summary><span class="name">Science &amp; ai</span><span class="count">64</span></summary></details>
+      <details><summary><span class="name">Punks, xmr</span><span class="count">72</span></summary></details>
+      <details><summary><span class="name">Spammer but interesting</span><span class="count">37</span></summary></details>
+      <p class="hint">Options (priority, levels, keywords) are edited in sources/x.md: this page keeps them as they are.</p>
+    </section>
+    <section class="card rss-card">
+      <h2><span class="ico rss">◉</span>Feeds <span class="dim">Substack, blogs, RSS</span></h2>
+      <h3>Groups · 33</h3>
+      <details><summary><span class="name">Website</span><span class="count">13</span></summary></details>
+      <details><summary><span class="name">Ai &amp; science</span><span class="count">7</span></summary></details>
+      <details><summary><span class="name">Biz</span><span class="count">8</span></summary></details>
+      <details><summary><span class="name">Culture</span><span class="count">1</span></summary></details>
+      <details><summary><span class="name">Philo, psycho</span><span class="count">4</span></summary></details>
+    </section>
+    <section class="card yt-card">
+      <h2><span class="ico yt">▶</span>YouTube <span class="dim">in sources/yt.md</span></h2>
+      <h3>Channels · 277</h3>
+      <details><summary><span class="name">YouTube</span><span class="count">277</span></summary></details>
+      <p class="hint">Its feed is found at the first fetch ("Fetch feeds now"); new videos join the brief's "New to read".</p>
+    </section>
+  </div>
+</div></div>
+
+<!-- ======================= B ======================= -->
+<div class="label" id="b"><h2>B · Dashboard</h2><p>The brief becomes a hero row of stat tiles (with a "time until next brief" bar), each source card gets a coloured top edge and a big total, and groups become clickable chips that open the list. More markup change, the most "app-like".</p></div>
+<div class="frame"><div class="B">
+  <div class="top">
+    <div class="brand"><h1>RSS4</h1><span>Daily digest in one place</span></div>
+    <div class="status"><span class="pill"><b>VPS</b> xmd-vps-status · 15:20 · read-only</span><span class="pill"><b>15:20</b> Paris ↻</span><span class="pill ok">Keys ✓</span></div>
+  </div>
+  <div class="hero">
+    <div class="tile main">
+      <div><small>Latest brief</small><div class="big">Tue 15 Dec · 18:14</div></div>
+      <div class="row"><span class="sub">idle</span><a class="btn" href="#b">Read it →</a></div>
+    </div>
+    <div class="tile"><small>Length</small><div class="big">~1060</div><div class="sub">lines</div></div>
+    <div class="tile"><small>Pictures</small><div class="big">392</div><div class="sub">in the brief</div></div>
+    <div class="tile"><small>Next brief</small><div class="big">2 h 40</div><div class="sub">today 18:00</div><div class="progress"><i style="width:89%"></i></div></div>
+  </div>
+  <div class="grid">
+    <section class="src" style="--c:#e7e7ea">
+      <div class="head"><h2>𝕏 X to MD</h2><span class="total">293<small>following</small></span></div>
+      <div class="meta">Last fetch 2026-12-15 18:12 · 281 accounts asked</div>
+      <div class="chips"><button>News <b>13</b></button><button>News switzerland <b>1</b></button><button>Biz <b>81</b></button><button>Invests <b>25</b></button><button>Science &amp; ai <b>64</b></button><button>Punks, xmr <b>72</b></button><button>Spammer but interesting <b>37</b></button></div>
+      <div class="hint">Options are edited in sources/x.md.</div>
+    </section>
+    <section class="src" style="--c:#f59e0b">
+      <div class="head"><h2>◉ Feeds</h2><span class="total">33<small>feeds</small></span></div>
+      <div class="meta">Substack, blogs, RSS</div>
+      <div class="chips"><button>Website <b>13</b></button><button>Ai &amp; science <b>7</b></button><button>Biz <b>8</b></button><button>Culture <b>1</b></button><button>Philo, psycho <b>4</b></button></div>
+    </section>
+    <section class="src" style="--c:#ef4444">
+      <div class="head"><h2>▶ YouTube</h2><span class="total">277<small>channels</small></span></div>
+      <div class="meta">In sources/yt.md</div>
+      <div class="chips"><button>YouTube <b>277</b></button></div>
+      <div class="hint">New videos join the brief's "New to read".</div>
+    </section>
+  </div>
+</div></div>
+
+<!-- ======================= C ======================= -->
+<div class="label" id="c"><h2>C · Editorial</h2><p>It's a daily digest, so dress it like one: a serif masthead, a dateline strap, warm "paper" tones with an amber accent, three newspaper columns split by rules, groups as a table of contents with dotted leaders. The most character; the brief's reading page could match it.</p></div>
+<div class="frame"><div class="C">
+  <div class="mast">
+    <div class="strap"><span>Wednesday 16 December 2026 · <b>15:20 Paris</b> ↻</span><span><b>VPS</b> xmd-vps-status · read-only · Keys ✓</span></div>
+    <h1>RSS4</h1>
+    <p class="tagline">Daily digest in one place</p>
+  </div>
+  <div class="lead">
+    <p>Latest edition <b>Tuesday 15 December, 18:14</b> <span class="dim">— ~1060 lines, 392 pictures · next edition today at 18:00 · idle</span></p>
+    <a class="btn" href="#c">Read the latest brief</a>
+  </div>
+  <div class="cols">
+    <section class="col">
+      <div class="kicker">Source · X</div>
+      <h2>X to MD</h2>
+      <div class="meta">Fetched 15 Dec 18:12 · 281 of 293 accounts asked</div>
+      <details><summary><span class="name">News</span><span class="lead-dots"></span><span class="n">13</span></summary></details>
+      <details><summary><span class="name">News switzerland</span><span class="lead-dots"></span><span class="n">1</span></summary></details>
+      <details><summary><span class="name">Biz</span><span class="lead-dots"></span><span class="n">81</span></summary></details>
+      <details><summary><span class="name">Invests</span><span class="lead-dots"></span><span class="n">25</span></summary></details>
+      <details><summary><span class="name">Science &amp; ai</span><span class="lead-dots"></span><span class="n">64</span></summary></details>
+      <details><summary><span class="name">Punks, xmr</span><span class="lead-dots"></span><span class="n">72</span></summary></details>
+      <details><summary><span class="name">Spammer but interesting</span><span class="lead-dots"></span><span class="n">37</span></summary></details>
+      <p class="hint">Options (priority, levels, keywords) are edited in sources/x.md.</p>
+    </section>
+    <section class="col">
+      <div class="kicker">Source · Feeds</div>
+      <h2>Substack, blogs, RSS</h2>
+      <div class="meta">33 feeds in five sections</div>
+      <details><summary><span class="name">Website</span><span class="lead-dots"></span><span class="n">13</span></summary></details>
+      <details><summary><span class="name">Ai &amp; science</span><span class="lead-dots"></span><span class="n">7</span></summary></details>
+      <details><summary><span class="name">Biz</span><span class="lead-dots"></span><span class="n">8</span></summary></details>
+      <details><summary><span class="name">Culture</span><span class="lead-dots"></span><span class="n">1</span></summary></details>
+      <details><summary><span class="name">Philo, psycho</span><span class="lead-dots"></span><span class="n">4</span></summary></details>
+    </section>
+    <section class="col">
+      <div class="kicker">Source · YouTube</div>
+      <h2>Channels</h2>
+      <div class="meta">277 channels, in sources/yt.md</div>
+      <details><summary><span class="name">YouTube</span><span class="lead-dots"></span><span class="n">277</span></summary></details>
+      <p class="hint">Its feed is found at the first fetch; new videos join the brief's "New to read".</p>
+    </section>
+  </div>
+</div></div>
+</body>
+</html>

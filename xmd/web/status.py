@@ -45,7 +45,7 @@ class FeedState:
 
     @property
     def section(self) -> str:
-        """The page's sub-section for it: its `## group`, else its kind (website, substack), so none is left loose."""
+        """The page's sub-section for it: its `## group`, else its kind (website, substack, youtube), so none is left loose."""
         return self.line.group or self.kind
 
     @property
