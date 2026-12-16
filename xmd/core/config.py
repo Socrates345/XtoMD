@@ -405,6 +405,17 @@ def read_digest_dir(path: str | Path = "sources.yaml") -> Path:
     return _path_setting(_read_yaml(path) if path.exists() else {}, "digest_dir", DEFAULT_DIGEST_DIR, path)
 
 
+def read_x_key(path: str | Path = "sources.yaml") -> tuple[str, bool]:
+    """The environment variable of the X backend `x.backend:` picks, and whether sources.yaml itself holds that
+    backend's key (whether, never what: the value is dropped on the spot), for the web UI's key line. A missing
+    file means the default backend and no key in it."""
+    path = Path(path)
+    x_cfg = _section(_read_yaml(path), "x", path) if path.exists() else {}
+    if str(x_cfg.get("backend", "twitterapi")) == "tweetapi":
+        return TWEETAPI_API_KEY_ENV_VAR, bool(str(x_cfg.get("tweetapi_api_key") or "").strip())
+    return X_API_KEY_ENV_VAR, bool(str(x_cfg.get("api_key") or "").strip())
+
+
 def read_sources_dir(path: str | Path = "sources.yaml") -> Path:
     """`sources_dir:` from a sources.yaml, next to which it is read (the folder of x.md and rss.md), and nothing
     else: the feeds and the web UI need it without the api key load_config insists on. A missing file means the

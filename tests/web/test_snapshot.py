@@ -166,3 +166,11 @@ def test_a_channel_in_any_script_shows_once_with_its_at_and_an_unreadable_line_s
     (tmp_path / "sources" / "yt.md").write_text("@Вася\n@a b\n", encoding="utf-8")
     shown = [(f.handle, f.ok, f.state) for f in _status(config).channels]
     assert shown == [("Вася", None, "never fetched"), ("a b", False, "not read: not a YouTube channel")]
+
+
+def test_only_the_key_of_the_backend_in_use_is_shown_and_sources_yaml_counts(config):
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text + "x:\n  backend: tweetapi\n  tweetapi_api_key: SECRET-VALUE-456\n", encoding="utf-8")
+    keys = read_status(config, run=_no_systemd).keys
+    assert keys["XMD_TWEETAPI_KEY"] is True and "XMD_TWITTERAPI_KEY" not in keys
+    assert "SECRET-VALUE-456" not in to_json(_status(config), MADE)

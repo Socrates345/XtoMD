@@ -72,6 +72,8 @@ _MIGRATIONS = [
     """,
     # rss.md may list a site's page: the feed found behind it at fetch time (run.py), asked instead from then on
     "ALTER TABLE feeds ADD COLUMN found_url TEXT NOT NULL DEFAULT ''",
+    # a site with no feed at all: its page is watched, its links under this path being its posts (page.py)
+    "ALTER TABLE feeds ADD COLUMN found_page TEXT NOT NULL DEFAULT ''",
 ]
 
 
@@ -116,11 +118,13 @@ class FeedStore:
             rows = db.execute(f"SELECT * FROM feeds WHERE url IN ({','.join('?' * len(urls))})", urls).fetchall()
         return [r for r in rows if not r["next_fetch_at"] or _when(r["next_fetch_at"]) <= now]
 
-    def found_feed(self, url: str, found_url: str) -> None:
-        """Record the feed found behind the page rss.md lists as `url` ("" to forget it). Its validators go: they
-        were the page's."""
+    def found_feed(self, url: str, found_url: str, found_page: str = "") -> None:
+        """Record what was found behind the page rss.md lists as `url`: its feed (`found_url`), or, with no feed, the
+        path its posts' links start with (`found_page`); "" for both to forget them. The validators go: they were
+        the page's."""
         with self._connect() as db:
-            db.execute("UPDATE feeds SET found_url = ?, etag = '', last_modified = '' WHERE url = ?", (found_url, url))
+            db.execute("UPDATE feeds SET found_url = ?, found_page = ?, etag = '', last_modified = '' WHERE url = ?",
+                       (found_url, found_page, url))
 
     def feed_rows(self) -> dict[str, sqlite3.Row]:
         with self._connect() as db:

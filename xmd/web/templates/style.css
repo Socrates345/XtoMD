@@ -4,7 +4,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 46rem; margin: 0 auto; padding: 1.25rem; }
+main { max-width: 84rem; margin: 0 auto; padding: 1.25rem; }
 header h1 { margin: 0; font-size: 1.6rem; }
 .tagline { margin: .2rem 0 1.25rem; color: var(--dim); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
@@ -33,3 +33,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); bor
 .note.bad { border-color: var(--bad); }
 .note.source { justify-content: space-between; margin-bottom: 1rem; }
 code { font-size: .85rem; }
+/* The three sources (X, feeds, YouTube) side by side; long lists scroll inside their card. */
+.sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.sources .card { margin: 0; min-width: 0; }
+.sources .list { max-height: 50vh; overflow-y: auto; padding-right: .4rem; }
+.sources .list li.group { position: sticky; top: 0; background: var(--card); }
+.sources .row input { flex: 1 1 9rem; }
+/* Keys: folded into the header's top right corner. */
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.keys { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 8px; font-size: .9rem; }
+.keys summary { cursor: pointer; padding: .3rem .7rem; list-style: none; }
+.keys summary::-webkit-details-marker { display: none; }
+.keys[open] { position: absolute; right: 1.25rem; z-index: 1; width: min(22rem, calc(100vw - 2.5rem)); padding-bottom: .4rem; }
+.keys[open] summary { border-bottom: 1px solid var(--line); }
+.keys .list, .keys p { margin: .3rem .7rem; }
+main { position: relative; }

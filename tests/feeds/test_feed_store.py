@@ -181,15 +181,36 @@ def test_a_listed_sites_page_gets_its_feed_found_read_and_asked_instead_from_the
     assert again.failed == [] and [r.url.path for r in web.seen] == ["/feed.xml"]  # the page is not asked again
 
 
-def test_a_page_with_no_feed_behind_it_fails_and_says_where_its_posts_may_be(tmp_path):
-    config = _listing(tmp_path, "https://www.example.com/\n")
+def test_a_site_with_no_feed_has_its_page_watched_and_a_link_that_appears_later_is_new(tmp_path):
+    config = _listing(tmp_path, "https://blog.example.org/\n")
+    index = fixture("page_index.html")
     web = Web()
-    web.add("www.example.com", "/", _html(fixture("page_index.html")))
+    web.add("blog.example.org", "/", lambda r: _html(index))  # no feed anywhere: /feed, /rss... answer 404
     with web.client() as client:
         report = run.update(config, NOW, client, resolver)
-    assert len(report.failed) == 1 and "no feed found behind it" in report.failed[0]
-    row = FeedStore(tmp_path / "feeds.db").feed_rows()["https://www.example.com/"]
-    assert row["found_url"] == "" and row["last_status"] == "error"
+    assert report.failed == [] and report.new == 0  # the links already there are not news
+    row = FeedStore(tmp_path / "feeds.db").feed_rows()["https://blog.example.org/"]
+    assert (row["found_url"], row["found_page"], row["last_status"]) == ("", "/Post/", "ok")
+    assert (tmp_path / "sources" / "rss.md").read_text(encoding="utf-8") == "https://blog.example.org/\n"
+
+    index = index.replace(b"<main>", b'<main><article><h2><a href="/Post/fourth">A fourth one</a></h2></article>')
+    web.seen.clear()
+    with web.client() as client:
+        again = run.update(config, NOW + timedelta(days=1), client, resolver)
+    assert again.new == 1 and [r.url.path for r in web.seen] == ["/"]  # read as a page, no lookup again
+    assert "A fourth one" in "\n".join(run.announcement(config, PARIS).block)
+
+
+def test_a_page_with_neither_feed_nor_posts_fails_and_says_why_and_from_where(tmp_path):
+    config = _listing(tmp_path, "https://www.example.com/feed\n")
+    web = Web()
+    web.add("www.example.com", "/feed", _html(b"<html><body>Just a moment...</body></html>"))
+    with web.client() as client:
+        report = run.update(config, NOW, client, resolver)
+    assert report.failed == ["https://www.example.com/feed: not a feed (text/html from https://www.example.com/feed),"
+                             " and no feed found behind it"]
+    row = FeedStore(tmp_path / "feeds.db").feed_rows()["https://www.example.com/feed"]
+    assert (row["found_url"], row["found_page"], row["last_status"]) == ("", "", "error")
 
 
 def test_a_database_made_before_the_found_feed_column_is_brought_up_to_date(tmp_path):

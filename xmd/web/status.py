@@ -12,7 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from ..core.config import TWEETAPI_API_KEY_ENV_VAR, X_API_KEY_ENV_VAR, read_digest_dir, read_sources_dir, read_storage
+from ..core.config import (TWEETAPI_API_KEY_ENV_VAR, X_API_KEY_ENV_VAR, read_digest_dir, read_sources_dir, read_storage,
+                            read_x_key)
 from ..core.envfile import keys_set
 from ..core.locks import is_running
 from ..core.models import FetchReport
@@ -126,6 +127,8 @@ def _feed_states(listing: Listing, db: Path, youtube: bool = False) -> list[Feed
                  else f"ok {row['last_fetch_at'][:16].replace('T', ' ')}")
         if row["found_url"]:  # rss.md lists a web page: the feed found behind it is the one read
             state += f" · feed found at {row['found_url']}"
+        elif row["found_page"]:  # no feed at all: the page's links under this path are its posts
+            state += f" · no feed: watching its links under {row['found_page']}"
         states.append(FeedState(line, line.key, url, row["title"] or "", not failed, state, row["moved_to"] or ""))
     return states
 
@@ -145,5 +148,8 @@ def read_status(config: str | Path, run=subprocess.run) -> Status:
     status.brief_name, status.brief_at, status.brief_size = _newest_brief(digests)
     status.next_run = next_run(run)
     status.running = is_running(digests)
-    status.keys = keys_set(config.resolve().parent / ".env", KEYS)
+    # only the key of the X backend in use (the other one is not needed), set in the environment, .env or sources.yaml
+    x_key, x_key_in_yaml = read_x_key(config)
+    status.keys = keys_set(config.resolve().parent / ".env", (x_key, API_KEY_ENV_VAR))
+    status.keys[x_key] = status.keys[x_key] or x_key_in_yaml
     return status

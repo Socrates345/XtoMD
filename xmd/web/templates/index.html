@@ -9,8 +9,19 @@
 <body>
 <main>
 <header>
-  <h1>XtoMD</h1>
-  <p class="tagline">Your sources, once a day. Then put the phone down.</p>
+  <div>
+    <h1>XtoMD</h1>
+    <p class="tagline">Your sources, once a day. Then put the phone down.</p>
+  </div>
+  {% if s %}{% set missing = s.keys.values()|reject|list|length %}
+  <details class="keys">
+    <summary>Keys {% if missing %}<span class="bad">{{ missing }} not set</span>{% else %}<span class="ok">✓</span>{% endif %}</summary>
+    <ul class="list">
+    {% for name, ok in s.keys.items() %}<li><span>{{ name }}</span><span class="{% if ok %}ok{% else %}dim{% endif %}">{% if ok %}set{% else %}not set{% endif %}</span></li>{% endfor %}
+    </ul>
+    <p class="dim">Set in .env or sources.yaml on the server, never on this page.</p>
+  </details>
+  {% endif %}
 </header>
 
 {% if message %}<p class="note ok">{{ message }}</p>{% endif %}
@@ -48,6 +59,7 @@
   {% endif %}
 </section>
 
+<div class="sources">
 <section class="card">
   <h2>X</h2>
   <dl>
@@ -133,13 +145,8 @@
   <p class="dim">Its feed is found at the first fetch ("Fetch feeds now"); new videos join the brief's "New to read".</p>
 </section>
 
-<section class="card">
-  <h2>Keys</h2>
-  <p class="dim">Set in .env on the server, never on this page.</p>
-  <ul class="list">
-  {% for name, ok in s.keys.items() %}<li><span>{{ name }}</span><span class="{% if ok %}ok{% else %}dim{% endif %}">{% if ok %}set{% else %}not set{% endif %}</span></li>{% endfor %}
-  </ul>
-</section>
+</div>
+
 {% endif %}
 </main>
 </body>

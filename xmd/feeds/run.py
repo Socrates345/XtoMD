@@ -19,9 +19,9 @@ import httpx
 from .announce import Announcement, prepare
 from .config import feed_paths, read_feeds
 from .discover import NoFeed, discover
-from .fetch import RUN_SECONDS, Fetched, fetch_many, new_client
+from .fetch import RUN_SECONDS, Fetched, fetch_many, fetch_one, new_client
 from .net import Resolver, resolve
-from .page import parse_page
+from .page import check_prefix, parse_page
 from .parse import NotAFeed, parse_feed
 from .store import FeedStore
 
@@ -62,7 +62,8 @@ def update(config_path: str | Path = "sources.yaml", now: datetime | None = None
     store.sync(feeds, now)
     due = store.due(feeds, now)
     report.asked = len(due)
-    pages = {f.url: f.page for f in feeds if f.page}  # watched web pages: their links, not a feed, are the posts
+    listed_pages = {f.url: f.page for f in feeds if f.page}  # watched web pages: their links are the posts
+    pages = {**{r["url"]: r["found_page"] for r in due if r["found_page"]}, **listed_pages}  # + those with no feed
     asked = {r["url"]: r["found_url"] or r["url"] for r in due}  # what is fetched for each listed address
     wanted = dict.fromkeys((asked[r["url"]], r["etag"], r["last_modified"]) for r in due)  # each address once
     results = fetch_many(list(wanted), client, resolver, run_seconds)
@@ -78,9 +79,9 @@ def update(config_path: str | Path = "sources.yaml", now: datetime | None = None
                               if fetched.url in pages else parse_feed(fetched.body, where, fetched.content_type))
                 except NotAFeed as exc:
                     fetched.error = str(exc)
-                    if fetched.url not in pages and time.monotonic() < deadline:
+                    if fetched.url not in listed_pages and time.monotonic() < deadline:
                         client = client or new_client()
-                        fetched, parsed = _look_up(store, fetched, client, resolver)
+                        fetched, parsed = _look_up(store, fetched, asked[row["url"]], client, resolver)
             elif fetched.status == "not-modified":
                 report.unchanged += 1
             report.new += store.record(fetched, parsed, now)
@@ -93,15 +94,27 @@ def update(config_path: str | Path = "sources.yaml", now: datetime | None = None
     return report
 
 
-def _look_up(store: FeedStore, fetched: Fetched, client: httpx.Client, resolver: Resolver):
-    """(what to record, the feed found or None) for a listed address that gave no feed: its feed, looked up and
-    remembered; else the reason, with where its posts may be if it has no feed at all."""
+def _look_up(store: FeedStore, fetched: Fetched, asked: str, client: httpx.Client, resolver: Resolver):
+    """(what to record, what to read or None) for a listed address that gave no feed (`asked`: what was fetched for
+    it). Its feed, looked up and remembered; with none, its page, watched under the path most of its links start
+    with (page.py); else why not: the parser's reason and where the answer came from."""
+    reason = f"{fetched.error or 'not a feed'} ({fetched.content_type.split(';')[0] or 'no type'} from " \
+             f"{fetched.final_url or asked})"
     try:
         found = discover(fetched.url, client, resolver)
     except NoFeed as exc:
+        for prefix, _count in exc.prefixes[:1]:
+            page = fetched if asked == fetched.url else replace(fetch_one(client, fetched.url, resolver=resolver),
+                                                                url=fetched.url)
+            try:
+                parsed = parse_page(page.body, page.final_url or page.url, check_prefix(prefix), page.content_type)
+            except (NotAFeed, ValueError):
+                break
+            log.info("%s has no feed: its links under %s are watched as its posts (feeds.db)", fetched.url, prefix)
+            store.found_feed(fetched.url, "", prefix)
+            return replace(page, error="", etag="", last_modified="", moved_to=""), parsed
         store.found_feed(fetched.url, "")
-        hint = f": watch it as a page with `| page:{exc.prefixes[0][0]}`" if exc.prefixes else ""
-        return replace(fetched, error=f"a web page, and no feed found behind it{hint}"), None
+        return replace(fetched, error=f"{reason}, and no feed found behind it"), None
     if found.url != fetched.url:
         log.info("%s is a web page: its feed is %s, read from now on (feeds.db)", fetched.url, found.url)
     store.found_feed(fetched.url, "" if found.url == fetched.url else found.url)

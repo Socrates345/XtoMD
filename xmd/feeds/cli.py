@@ -25,7 +25,7 @@ from .store import FeedStore
 def add_parser(sub) -> None:
     p = sub.add_parser("feeds", help="the feeds of sources/rss.md (Substack, blogs, RSS, YouTube)")
     feeds = p.add_subparsers(dest="feeds_command", required=True)
-    feeds.add_parser("list", help="the feeds rss.md lists, with their last fetch")
+    feeds.add_parser("list", help="the feeds rss.md and yt.md list, with their last fetch")
     feeds.add_parser("fetch", help="fetch the feeds now")
     p_add = feeds.add_parser("add", help="find the feed behind an address and add it to rss.md")
     p_add.add_argument("address", help="a site, a feed, substack:NAME or youtube:UC...")
@@ -56,7 +56,9 @@ def _list(paths: FeedPaths) -> int:
             state = f"ok {row['last_fetch_at']}" + (" (unchanged)" if row["last_status"] == "not-modified" else "")
         extra = f" [{feed.group}]" if feed.group else ""
         moved = f"\n    moved to {row['moved_to']}: update rss.md" if row and row["moved_to"] else ""
-        found = f"\n    a web page: its feed {row['found_url']} is read" if row and row["found_url"] else ""
+        found = (f"\n    a web page: its feed {row['found_url']} is read" if row and row["found_url"] else
+                 f"\n    a web page with no feed: its links under {row['found_page']} are watched as its posts"
+                 if row and row["found_page"] else "")
         print(f"{name}{extra}\n    {feed.url}\n    {state}{found}{moved}")
     return 0
 
