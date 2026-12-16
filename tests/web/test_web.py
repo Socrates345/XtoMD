@@ -1,5 +1,7 @@
 """The local page: nothing without the one-time link, nothing from another page, and edits that change one line."""
 
+import os
+
 import pytest
 
 pytest.importorskip("starlette")
@@ -171,6 +173,7 @@ def test_removing_takes_out_that_line_only_if_the_list_is_still_the_one_shown(wo
         "// mine\r\nalice | name:<b>Al</b>\r\n\r\n## finance | level:high\r\n").encode()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="no brief lock on Windows (xmd/core/locks.py: no fcntl)")
 def test_nothing_is_written_while_a_brief_is_being_made(world):
     _login(world)
     with brief_lock(world["tmp"] / "digests"):
@@ -212,6 +215,7 @@ def test_a_youtube_channel_is_followed_by_its_at_name_in_yt_md(world):
     assert "@some_channel" not in yt.read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Run now is refused on Windows: brief.sh needs bash")
 def test_run_now_starts_the_brief_script_and_only_with_a_known_window(world):
     _login(world)
     assert _post(world, "run", window="24h").headers["location"] == "/?done=run"

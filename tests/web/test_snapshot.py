@@ -111,7 +111,9 @@ def test_anything_but_a_snapshot_is_refused_whole(config, change):
         from_json(_broken(config, change))
 
 
-@pytest.mark.parametrize("text", ["", "not json", "[]", "null", "[" * 100_000])
+# ids: pytest copies a test's id into PYTEST_CURRENT_TEST, and Windows refuses a variable over 32767 characters
+@pytest.mark.parametrize("text", ["", "not json", "[]", "null", "[" * 100_000],
+                         ids=["empty", "not-json", "a-list", "null", "deep-nesting"])
 def test_what_is_not_json_is_refused(text):
     with pytest.raises(SnapshotError):
         from_json(text)
@@ -158,3 +160,9 @@ def test_yt_md_travels_too_and_a_vps_from_before_it_still_reads(config, tmp_path
     del older["yt_list"], older["channels"]
     back, _ = from_json(json.dumps(older))
     assert back.channels == [] and back.yt_list.text == ""
+
+
+def test_a_channel_in_any_script_shows_once_with_its_at_and_an_unreadable_line_says_so(config, tmp_path):
+    (tmp_path / "sources" / "yt.md").write_text("@Вася\n@a b\n", encoding="utf-8")
+    shown = [(f.handle, f.ok, f.state) for f in _status(config).channels]
+    assert shown == [("Вася", None, "never fetched"), ("a b", False, "not read: not a YouTube channel")]

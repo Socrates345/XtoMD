@@ -10,7 +10,7 @@ import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from ..core.config import TWEETAPI_API_KEY_ENV_VAR, X_API_KEY_ENV_VAR, read_digest_dir, read_sources_dir, read_storage
 from ..core.envfile import keys_set
@@ -49,9 +49,9 @@ class FeedState:
         if self.kind == "substack" and host.endswith(".substack.com"):
             return host.removesuffix(".substack.com")
         if self.kind == "youtube":
-            path = urlsplit(self.url).path
+            path = unquote(urlsplit(self.url).path)
             return path[2:] if path.startswith("/@") else self.title or self.url.rpartition("channel_id=")[2]
-        return host.removeprefix("www.") or self.key
+        return host.removeprefix("www.") or self.key.lstrip("@")  # a line the list could not read: as written
 
 
 @dataclass
@@ -113,6 +113,10 @@ def _feed_states(listing: Listing, db: Path, youtube: bool = False) -> list[Feed
     states = []
     for line in listing.lines:
         url = (expand_channel(line.key) if youtube else expand(line.key)) or ""
+        if not url:  # skipped by the fetch too (with a warning in its log): say so rather than "never fetched"
+            what = "a YouTube channel" if youtube else "a feed address"
+            states.append(FeedState(line, line.key, url, "", False, f"not read: not {what}"))
+            continue
         row = rows.get(url)
         if row is None or not row["last_fetch_at"]:
             states.append(FeedState(line, line.key, url, "", None, "never fetched"))

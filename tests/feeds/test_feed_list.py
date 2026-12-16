@@ -66,6 +66,8 @@ def test_a_channel_is_its_at_name_its_page_or_its_id_and_nothing_else():
     assert expand_channel("@Some_Channel.tv") == "https://www.youtube.com/@Some_Channel.tv"
     assert expand_channel("https://www.youtube.com/@Some_Channel.tv/") == "https://www.youtube.com/@Some_Channel.tv"
     assert expand_channel("youtube.com/@abc") == "https://www.youtube.com/@abc"
+    assert expand_channel("@Вася_Канал") == "https://www.youtube.com/@Вася_Канал"  # any script, as YouTube allows
+    assert expand_channel("https://www.youtube.com/@%D0%92%D0%B0%D1%81%D1%8F") == "https://www.youtube.com/@Вася"
     assert expand_channel("youtube:UCabcdefghijklmnopqrstuv") == CHANNEL
     assert expand_channel("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv") == CHANNEL
     assert expand_channel(CHANNEL) == CHANNEL

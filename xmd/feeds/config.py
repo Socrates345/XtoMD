@@ -30,7 +30,7 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from ..core.config import (_QUOTES, HIDE, NAME, ONLY, PAGE, PRIORITY, READLATER, _read_fields, _split,
                            read_digest_dir, read_sources_dir, read_storage)
@@ -48,7 +48,7 @@ _GROUP_VARIABLES = (READLATER, ONLY, HIDE)
 _YT_VARIABLES = (NAME, PRIORITY, READLATER, ONLY, HIDE)  # no `page:`: a channel always has its feed
 _SUBSTACK = re.compile(r"substack:\s*([a-z0-9][a-z0-9-]{0,62})", re.I)
 _YOUTUBE = re.compile(r"youtube:\s*(UC[A-Za-z0-9_-]{22})")
-YT_HANDLE = re.compile(r"[A-Za-z0-9._-]{3,30}")  # a channel's @handle, as YouTube allows them (ASCII ones)
+YT_HANDLE = re.compile(r"[\w.-]{3,30}")  # a channel's @handle: letters of any script (@Вася too), digits, _ . -
 _YT_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")
 _YT_CHANNEL = re.compile(r"/channel/(UC[A-Za-z0-9_-]{22})/?")
 _COMMENT_MARKS = ("//", "#")
@@ -89,8 +89,9 @@ def expand_channel(word: str) -> str | None:
     parts = urlsplit(url or "")
     if not url or (parts.hostname or "").lower() not in _YT_HOSTS:
         return None
-    if parts.path.startswith("/@") and YT_HANDLE.fullmatch(parts.path[2:].rstrip("/")):
-        return f"https://www.youtube.com/@{parts.path[2:].rstrip('/')}"
+    handle = unquote(parts.path)[2:].rstrip("/")  # a copied address may carry @Вася as @%D0%92...
+    if parts.path.startswith("/@") and YT_HANDLE.fullmatch(handle):
+        return f"https://www.youtube.com/@{handle}"
     if m := _YT_CHANNEL.fullmatch(parts.path):
         return f"https://www.youtube.com/feeds/videos.xml?channel_id={m.group(1)}"
     if parts.path == "/feeds/videos.xml" and "channel_id=" in parts.query:
