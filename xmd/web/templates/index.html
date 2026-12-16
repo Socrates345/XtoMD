@@ -32,6 +32,7 @@
     <span class="chip" title="{% if remote %}{{ remote.host }}{% if made_at %}, as it was at {{ made_at }}{% endif %}. Read-only: lists and briefs are changed from the phone's page.{% elif s and not s.next_run %}No brief timer here. Briefs made on the VPS are not shown: xmd serve without --local shows the VPS.{% else %}This machine's own state.{% endif %}">
       {% if remote %}<strong>VPS</strong> <span class="dim">{{ remote.host }}{% if made_at %} · {{ made_at[11:16] }}{% endif %}</span> <span class="tag">read-only</span>
       {% else %}<strong>This machine</strong>{% if s and not s.next_run %} <span class="tag">no timer</span>{% endif %}{% endif %}
+      <span class="clock" title="The time when this page was made. Every time on the page is on this clock (timezone: in sources.yaml)">🕒 {{ clock }}</span>
       <form method="post" action="/do/refresh"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small" title="Refresh">↻</button></form>
     </span>
     {% if s %}{% set missing = s.keys.values()|reject|list|length %}
@@ -111,7 +112,7 @@
 
 <section class="card">
   <h2>Feeds <span class="dim">Substack, blogs, RSS</span></h2>
-  {% call(f) grouped(s.feeds|rejectattr("kind", "equalto", "youtube")|list, "line.group", "no feed yet") %}{% set line = f.line %}
+  {% call(f) grouped(s.feeds|rejectattr("kind", "equalto", "youtube")|list, "section", "no feed yet") %}{% set line = f.line %}
     <li><span>@{{ f.handle }} <span class="kind">{{ f.kind }}</span>{% if f.kind == "website" and f.title %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
   {% endcall %}

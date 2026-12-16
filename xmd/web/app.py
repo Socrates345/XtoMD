@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -17,7 +18,7 @@ from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 
-from ..core.config import read_digest_dir
+from ..core.config import read_digest_dir, read_timezone
 from ..core.locks import Busy, is_running
 from ..feeds.config import expand_channel
 from ..feeds.discover import NoFeed, discover, watch_page
@@ -55,8 +56,15 @@ def _launch(argv: list[str], log: Path) -> None:
                          start_new_session=True, close_fds=True)
 
 
-def _hhmm(at) -> str:
-    return at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+def _hhmm(at, tz) -> str:
+    return at.astimezone(tz).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def clock_now(tz) -> str:
+    """The time now on the page's clock (sources.yaml's `timezone:`, Paris by default), named: "18:20 Paris". No
+    script on the page, so it is the time the page was made."""
+    name = getattr(tz, "key", "") or str(tz)
+    return f"{datetime.now(tz):%H:%M} {name.rpartition('/')[2].replace('_', ' ')}"
 
 
 def timer_zone(unit: Path = REPO / "deploy" / "vps" / TIMER) -> str:
@@ -85,6 +93,7 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
     """`remote` (xmd/web/remote.py): show that server's state, asked on start and on Refresh, and change nothing."""
     config = Path(config)
     digests = read_digest_dir(config)
+    tz = read_timezone(config)  # every time on the page is shown on this clock (Paris unless sources.yaml says)
     templates = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape(default=True))
     css = (HERE / "templates" / "style.css").read_bytes()
 
@@ -100,8 +109,9 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
         at = request.query_params.get("at", "") if remote is None else ""
         html = templates.get_template("index.html").render(
             s=state, csrf=sessions.csrf[session], error=error, remote=remote,
-            made_at=_hhmm(remote.made_at) if remote and remote.made_at else "",
-            loaded_at=_hhmm(remote.loaded_at) if remote and remote.loaded_at else "",
+            made_at=_hhmm(remote.made_at, tz) if remote and remote.made_at else "",
+            clock=clock_now(tz),
+            loaded_at=_hhmm(remote.loaded_at, tz) if remote and remote.loaded_at else "",
             message=MESSAGES.get(request.query_params.get("done", ""), ""),
             at=at if TIME.fullmatch(at) else "", schedule=schedule_command(at, zone) if at else "", zone=zone,
         )

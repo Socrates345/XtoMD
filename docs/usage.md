@@ -301,10 +301,10 @@ Checks a run's summaries and writes `digests/<date>-<hour>-<window>-brief.md`. A
 
 `xmd serve` (after `pip install -e '.[ui]'`) serves one page on `127.0.0.1:8787` and prints a one-time link to open it, `XMD-UI-LOGIN http://127.0.0.1:8787/login?token=...`. The page shows:
 
-- **Top right:** where the page's state comes from (the VPS, read-only, or this machine) with a refresh button, and the keys, folded.
+- **Top right:** where the page's state comes from (the VPS, read-only, or this machine), a clock (🕒 18:20 Paris, the time the page was made), a refresh button, and the keys, folded. Every time on the page is on that clock: `timezone:` in `sources.yaml`, the one the briefs are named on, Europe/Paris when unset.
 - **Next brief** (one bar): **Read the latest brief** opens it as a page of its own (on the VPS view, as the last refresh brought it); when the systemd timer runs next (`systemctl show xmd-brief.timer`), whether a brief is being made, the newest brief and its size line; **Run now** (`deploy/brief.sh 24h` or `since`, in the background); and, for a time you type, the root one-liner that moves the timer (the page never gets root).
 - **X:** the last fetch and what it could not do, and who you follow: add a handle to a group, or remove one. In X, Feeds and YouTube, each `## group` of the list is a sub-section, folded until clicked.
-- **Feeds** (YouTube channels are listed under YouTube, even those still in `rss.md`): each feed's last fetch, failure or move; subscribe by a site's address (the feed behind it is found as `xmd feeds add` does), remove, **Fetch feeds now**.
+- **Feeds** (YouTube channels are listed under YouTube, even those still in `rss.md`; a feed with no `## group` is listed under its kind, Website or Substack): each feed's last fetch, failure or move; subscribe by a site's address (the feed behind it is found as `xmd feeds add` does), remove, **Fetch feeds now**.
 - **Keys** (folded in the top right corner): whether each key is set in `.env`, the environment or `sources.yaml`, never what it is. Only the key of the X backend in use is listed. Keys are never edited on this page.
 
 An edit adds or removes one line of `x.md`, `rss.md` or `yt.md` and leaves every other byte as it was (comments, order, line ends); options such as `priority:high` stay a matter for the file itself. It is refused if the list changed since the page was loaded, and while a brief is being made; the list before it is copied to `sources/.backup/` (the last 30 kept).

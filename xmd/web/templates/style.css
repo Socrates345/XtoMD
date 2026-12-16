@@ -79,3 +79,4 @@ a { color: var(--accent); }
 .brief img, .brief pre { max-width: 100%; }
 .brief a.pic { font-size: .85rem; }
 .when summary::-webkit-details-marker { display: none; }
+.clock { font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }

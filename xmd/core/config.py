@@ -405,6 +405,26 @@ def read_digest_dir(path: str | Path = "sources.yaml") -> Path:
     return _path_setting(_read_yaml(path) if path.exists() else {}, "digest_dir", DEFAULT_DIGEST_DIR, path)
 
 
+def _timezone(raw: dict) -> ZoneInfo:
+    tz_name = str(raw.get("timezone") or DEFAULT_TIMEZONE)
+    try:
+        return ZoneInfo(tz_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        if not available_timezones():  # no tz database at all (Windows without the tzdata package)
+            raise ValueError(
+                f"can't resolve timezone {tz_name!r}: no timezone database found. Run `pip install tzdata`"
+                " (or reinstall with `pip install -e .`)"
+            ) from None
+        raise ValueError(f"timezone must be an IANA name like Europe/Paris or UTC, got {tz_name!r}") from None
+
+
+def read_timezone(path: str | Path = "sources.yaml") -> ZoneInfo:
+    """`timezone:` from a sources.yaml (Europe/Paris when unset), and nothing else: the clock the brief is named on,
+    which the web UI shows every time on. A missing file means the default."""
+    path = Path(path)
+    return _timezone(_read_yaml(path) if path.exists() else {})
+
+
 def read_x_key(path: str | Path = "sources.yaml") -> tuple[str, bool]:
     """The environment variable of the X backend `x.backend:` picks, and whether sources.yaml itself holds that
     backend's key (whether, never what: the value is dropped on the spot), for the web UI's key line. A missing
@@ -480,16 +500,7 @@ def load_config(path: str | Path = "sources.yaml") -> Config:
     if not 0 < trending_similarity <= 1:
         raise ValueError(f"digest.trending_similarity must be in (0, 1], got {trending_similarity}")
 
-    tz_name = str(raw.get("timezone") or DEFAULT_TIMEZONE)
-    try:
-        tz = ZoneInfo(tz_name)
-    except (ZoneInfoNotFoundError, ValueError):
-        if not available_timezones():  # no tz database at all (Windows without the tzdata package)
-            raise ValueError(
-                f"can't resolve timezone {tz_name!r}: no timezone database found. Run `pip install tzdata`"
-                " (or reinstall with `pip install -e .`)"
-            ) from None
-        raise ValueError(f"timezone must be an IANA name like Europe/Paris or UTC, got {tz_name!r}") from None
+    tz = _timezone(raw)
 
     return Config(
         sources=sources,

@@ -8,12 +8,12 @@ import re
 import sqlite3
 import subprocess
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone, tzinfo
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from ..core.config import (TWEETAPI_API_KEY_ENV_VAR, X_API_KEY_ENV_VAR, read_digest_dir, read_sources_dir, read_storage,
-                            read_x_key)
+                            read_timezone, read_x_key)
 from ..core.envfile import keys_set
 from ..core.locks import is_running
 from ..core.models import FetchReport
@@ -42,6 +42,11 @@ class FeedState:
     def kind(self) -> str:
         """What the page says the feed is: substack, youtube or website (any other feed or watched page)."""
         return platform_of(self.url) or "website"
+
+    @property
+    def section(self) -> str:
+        """The page's sub-section for it: its `## group`, else its kind (website, substack), so none is left loose."""
+        return self.line.group or self.kind
 
     @property
     def handle(self) -> str:
@@ -98,7 +103,7 @@ def next_run(run=subprocess.run) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def _newest_brief(digests: Path) -> tuple[str, str, str]:
+def _newest_brief(digests: Path, tz: tzinfo) -> tuple[str, str, str]:
     briefs = sorted(digests.glob("*-brief*.md"), key=lambda p: p.stat().st_mtime) if digests.exists() else []
     if not briefs:
         return "", "", ""
@@ -107,7 +112,7 @@ def _newest_brief(digests: Path) -> tuple[str, str, str]:
         head = [next(f, "") for _ in range(3)]
     size = head[2].strip() if head[2].startswith("**") else ""
     size = _LINK.sub(r"\1", size).replace("**", "")
-    at = datetime.fromtimestamp(newest.stat().st_mtime).astimezone().strftime("%Y-%m-%d %H:%M")
+    at = datetime.fromtimestamp(newest.stat().st_mtime, tz).strftime("%Y-%m-%d %H:%M")
     return newest.name, at, size
 
 
@@ -120,7 +125,33 @@ def _brief_text(digests: Path, name: str) -> str:
     return text if len(text) <= MAX_BRIEF else text[:MAX_BRIEF] + "\n\n*(cut here: the brief is longer than this page shows)*\n"
 
 
-def _feed_states(listing: Listing, db: Path, youtube: bool = False) -> list[FeedState]:
+def local_time(stored: str, tz: tzinfo) -> str:
+    """A stored time (ISO, UTC) as "YYYY-MM-DD HH:MM" on the page's clock `tz` (sources.yaml's `timezone:`); one
+    without an offset is taken as UTC, one that is not a time is shown as it is."""
+    try:
+        when = datetime.fromisoformat(stored)
+    except ValueError:
+        return stored[:16].replace("T", " ")
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.astimezone(tz).strftime("%Y-%m-%d %H:%M")
+
+
+def next_run_on(text: str, tz: tzinfo) -> str:
+    """systemd's "Tue 2026-12-16 18:00:00 CET", which is on this machine's own clock, as "YYYY-MM-DD HH:MM" on `tz`;
+    shown as systemd says it when it is not in that form, or its zone is not this machine's at that time."""
+    words = text.split()
+    try:
+        naive = datetime.strptime(" ".join(words[:3]), "%a %Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return text
+    when = naive.astimezone()  # a naive time is read on this machine's clock
+    if len(words) != 4 or words[3] != when.tzname():
+        return text
+    return when.astimezone(tz).strftime("%Y-%m-%d %H:%M")
+
+
+def _feed_states(listing: Listing, db: Path, tz: tzinfo, youtube: bool = False) -> list[FeedState]:
     rows = FeedStore(db).feed_rows() if db.exists() else {}
     states = []
     for line in listing.lines:
@@ -134,8 +165,8 @@ def _feed_states(listing: Listing, db: Path, youtube: bool = False) -> list[Feed
             states.append(FeedState(line, line.key, url, "", None, "never fetched"))
             continue
         failed = row["last_status"] == "error"
-        state = (f"failed {row['last_fetch_at'][:16].replace('T', ' ')}: {row['last_error']}" if failed
-                 else f"ok {row['last_fetch_at'][:16].replace('T', ' ')}")
+        at = local_time(row["last_fetch_at"], tz)
+        state = f"failed {at}: {row['last_error']}" if failed else f"ok {at}"
         if row["found_url"]:  # rss.md lists a web page: the feed found behind it is the one read
             state += f" · feed found at {row['found_url']}"
         elif row["found_page"]:  # no feed at all: the page's links under this path are its posts
@@ -151,14 +182,15 @@ def read_status(config: str | Path, run=subprocess.run) -> Status:
     storage = read_storage(config)
     status = Status(x_list=read_listing(sources / "x.md"), feed_list=read_listing(sources / "rss.md"),
                     yt_list=read_listing(sources / "yt.md"))
-    status.feeds = _feed_states(status.feed_list, storage.with_name("feeds.db"))
-    status.channels = _feed_states(status.yt_list, storage.with_name("feeds.db"), youtube=True)
+    tz = read_timezone(config)
+    status.feeds = _feed_states(status.feed_list, storage.with_name("feeds.db"), tz)
+    status.channels = _feed_states(status.yt_list, storage.with_name("feeds.db"), tz, youtube=True)
     meta = _meta(storage)
-    status.x_fetched_at = meta.get("last_run_at", "")[:16].replace("T", " ")
+    status.x_fetched_at = local_time(meta["last_run_at"], tz) if meta.get("last_run_at") else ""
     status.x_report = FetchReport.from_json(meta.get("last_fetch_report", ""))
-    status.brief_name, status.brief_at, status.brief_size = _newest_brief(digests)
+    status.brief_name, status.brief_at, status.brief_size = _newest_brief(digests, tz)
     status.brief_text = _brief_text(digests, status.brief_name)
-    status.next_run = next_run(run)
+    status.next_run = next_run_on(next_run(run), tz)
     status.running = is_running(digests)
     # only the key of the X backend in use (the other one is not needed), set in the environment, .env or sources.yaml
     x_key, x_key_in_yaml = read_x_key(config)

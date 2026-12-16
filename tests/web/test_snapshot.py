@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import sys
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -12,7 +13,7 @@ from xmd.core.models import FetchReport
 from xmd.feeds.store import FeedStore
 from xmd.web import snapshot
 from xmd.web.snapshot import SnapshotError, from_json, to_json
-from xmd.web.status import read_status
+from xmd.web.status import local_time, next_run_on, read_status
 
 X_MD = "// mine\r\nalice | name:<b>Al</b>\r\n\r\n## finance | level:high\r\nfrank\r\n"
 MADE = datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)
@@ -78,7 +79,7 @@ def test_each_feeds_last_fetch_travels_with_it(config, tmp_path):
     back, _ = from_json(to_json(_status(config), MADE))
     blog = next(f for f in back.feeds if f.url == "https://blog.example.org/feed.xml")
     assert (blog.title, blog.ok, blog.state, blog.moved_to) == (
-        "<i>Blog</i>", False, "failed 2026-12-15 17:59: HTTP 403", "https://new.example.org/feed")
+        "<i>Blog</i>", False, "failed 2026-12-15 18:59: HTTP 403", "https://new.example.org/feed")
     assert next(f for f in back.feeds if f is not blog).state == "never fetched"
 
 
@@ -183,3 +184,21 @@ def test_the_newest_brief_travels_whole_and_an_old_vps_sending_none_is_fine(conf
     assert back.brief_text == status.brief_text
     back, _ = from_json(_broken(config, lambda r: r.pop("brief_text")))
     assert back.brief_text == "" and back.brief_name
+
+
+def test_every_time_is_shown_on_the_configured_clock_paris_by_default():
+    paris = ZoneInfo("Europe/Paris")
+    assert local_time("2026-12-15T17:12:05+00:00", paris) == "2026-12-15 18:12"
+    assert local_time("2026-12-15T17:12:05", paris) == "2026-12-15 18:12"  # no offset: UTC
+    assert local_time("2026-07-15T17:12:05+00:00", paris) == "2026-07-15 19:12"  # summer time
+    assert local_time("garbage", paris) == "garbage"
+    assert local_time("2026-12-15T17:12:05+00:00", ZoneInfo("UTC")) == "2026-12-15 17:12"
+
+
+def test_systemds_next_run_is_moved_to_the_configured_clock_or_left_as_it_says_it():
+    paris = ZoneInfo("Europe/Paris")
+    here = datetime(2026, 12, 16, 18, 0).astimezone()  # systemd speaks this machine's clock
+    said = here.strftime("%a %Y-%m-%d %H:%M:%S ") + here.tzname()
+    assert next_run_on(said, paris) == here.astimezone(paris).strftime("%Y-%m-%d %H:%M")
+    assert next_run_on("n/a", paris) == "n/a"
+    assert next_run_on("Tue 2026-12-16 18:00:00 XYZT", paris) == "Tue 2026-12-16 18:00:00 XYZT"

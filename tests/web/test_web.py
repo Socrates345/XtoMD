@@ -393,3 +393,12 @@ def test_the_latest_brief_is_read_on_its_own_page_its_markup_kept_and_nothing_it
     assert "<h2>Top news</h2>" in page and '<a id="Top news"></a>' in page
     assert 'href="https://x.com/a/status/1"' in page and "<strong>12 posts</strong>" in page
     assert "<script>" not in page and "&lt;script&gt;" in page and "javascript:" not in page
+
+
+def test_a_feed_without_a_group_is_listed_under_its_kind(world):
+    page = _login(world).get("/").text
+    assert "<summary>Substack " in page  # rss.md's substack:example has no `## group`
+
+
+def test_the_corner_shows_the_clock_of_the_machine_whose_state_is_shown(world):
+    assert "🕒 " in _login(world).get("/").text
