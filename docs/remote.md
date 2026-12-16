@@ -100,7 +100,7 @@ Each machine has its own `xmd.db`, so its own since-run cursor and its own 14 da
 | `deploy/vps/xmd-brief.service`, `xmd-brief.timer` | The daily run, as systemd units |
 | `deploy/vps/ssh-entry.sh` | The only thing the phone's SSH key can run on the VPS |
 | `deploy/vps/ui-entry.sh` | The only thing the settings page's SSH key can run: `xmd serve --local`, for the length of the connection |
-| `deploy/vps/status-entry.sh` | The only thing the laptop's status key can run: print the VPS's state, which the laptop's `xmd serve` shows ([step 3.7](remote-setup.md#37-the-laptops-view-of-the-vps)) |
+| `deploy/vps/status-entry.sh` | The only thing the laptop's status key can run: print the VPS's state and its newest brief, which the laptop's `xmd serve` shows ([step 3.7](remote-setup.md#37-the-laptops-view-of-the-vps)) |
 | `deploy/termux/setup.sh` | One-time phone setup; creates the buttons and the phone's `.env`. With `alone`, also what `phone.sh` needs (Python, the model's settings) |
 | `deploy/termux/env.example` | Template for the phone's `.env` |
 | `deploy/termux/vps.sh` | Phone side of `run` and `pull` |

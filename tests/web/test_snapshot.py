@@ -174,3 +174,12 @@ def test_only_the_key_of_the_backend_in_use_is_shown_and_sources_yaml_counts(con
     keys = read_status(config, run=_no_systemd).keys
     assert keys["XMD_TWEETAPI_KEY"] is True and "XMD_TWITTERAPI_KEY" not in keys
     assert "SECRET-VALUE-456" not in to_json(_status(config), MADE)
+
+
+def test_the_newest_brief_travels_whole_and_an_old_vps_sending_none_is_fine(config):
+    status = _status(config)
+    assert "# Brief" in status.brief_text
+    back, _ = from_json(to_json(status, MADE))
+    assert back.brief_text == status.brief_text
+    back, _ = from_json(_broken(config, lambda r: r.pop("brief_text")))
+    assert back.brief_text == "" and back.brief_name

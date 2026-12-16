@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 from starlette.applications import Starlette
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
@@ -22,6 +23,7 @@ from ..feeds.config import expand_channel
 from ..feeds.discover import NoFeed, discover, watch_page
 from ..feeds.page import check_prefix
 from ..feeds.fetch import new_client
+from .brief_view import render as render_brief
 from .security import COOKIE, Guard, Refused, Sessions, check_post
 from .sources_edit import Conflict, Invalid, add, check_group, check_handle, remove
 from .status import TIMER, read_status
@@ -120,6 +122,19 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
         if remote is not None:  # the first open waits for the VPS's first answer, off the event loop
             await run_in_threadpool(remote.ready.wait, FIRST_WAIT_SECONDS)
         return page(request, session)
+
+    async def brief(request: Request):
+        """The newest brief, to read: this machine's, or the VPS's as its last snapshot carried it."""
+        if gate(request) is None:
+            return message("Not logged in: open the link the UI printed when it started.", 401)
+        state = remote.snapshot if remote is not None else read_status(config)
+        if state is None or not state.brief_text:
+            return message("No brief to read yet." if state is None or not state.brief_name else
+                           "The VPS sent no brief: update its code (docs/remote.md), then Refresh.", 404)
+        html = templates.get_template("brief.html").render(
+            name=state.brief_name, at=state.brief_at, size=state.brief_size,
+            body=Markup(await run_in_threadpool(render_brief, state.brief_text)))
+        return HTMLResponse(html)
 
     async def login(request: Request):
         sessions.touch()
@@ -220,6 +235,7 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
     app = Starlette(routes=[
         Route("/", index, methods=["GET"]),
         Route("/login", login, methods=["GET"]),
+        Route("/brief", brief, methods=["GET"]),
         Route("/style.css", style, methods=["GET"]),
         Route("/do/{action}", act, methods=["POST"]),
     ])

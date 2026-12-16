@@ -18,7 +18,7 @@ from pathlib import Path
 
 from ..core.models import FetchReport
 from .sources_edit import Listing
-from .status import KEYS, FeedState, Status, read_status
+from .status import KEYS, MAX_BRIEF, FeedState, Status, read_status
 
 VERSION = 1
 MAX_LIST = 512 * 1024  # characters of x.md, rss.md or yt.md
@@ -55,6 +55,7 @@ def to_json(status: Status, made_at: datetime | None = None) -> str:
         "brief_name": status.brief_name,
         "brief_at": status.brief_at,
         "brief_size": status.brief_size,
+        "brief_text": status.brief_text,
         "next_run": status.next_run,
         "running": status.running,
         "keys": {name: bool(ok) for name, ok in status.keys.items()},
@@ -155,6 +156,8 @@ def from_json(text: str) -> tuple[Status, datetime]:
     for name in ("x_fetched_at", "brief_name", "brief_at", "brief_size", "next_run"):
         setattr(status, name, _str(raw, name))
     status.running = _bool(raw, "running")
+    if "brief_text" in raw:  # a VPS from before the brief's reading page sends none
+        status.brief_text = _str(raw, "brief_text", MAX_BRIEF + 100)
     keys = _dict(raw.get("keys"), "keys")
     status.keys = {name: keys[name] for name in KEYS if isinstance(keys.get(name), bool)}
     return status, made_at

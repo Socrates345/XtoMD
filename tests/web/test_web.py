@@ -357,7 +357,7 @@ def test_a_vps_never_reached_shows_why_and_nothing_else(world):
 
 def test_the_local_page_says_it_shows_this_machine_and_where_the_vps_is(world):
     page = _login(world).get("/").text
-    assert "This machine" in page and "without <code>--local</code>" in page and 'action="/do/refresh"' in page
+    assert "This machine" in page and "without --local shows the VPS" in page and 'action="/do/refresh"' in page
     assert _post(world, "refresh").headers["location"] == "/?done=refreshed"
 
 
@@ -379,3 +379,17 @@ def test_the_ui_stops_by_itself(ppid, elapsed, idle, why):
     assert watch(server, sessions, parent=1, started=1000.0, clock=clock, sleep=lambda s: None,
                  getppid=lambda: ppid) == why
     assert server.should_exit
+
+
+def test_the_latest_brief_is_read_on_its_own_page_its_markup_kept_and_nothing_it_holds_run(world):
+    assert world["client"].get("/brief").status_code == 401  # not logged in
+    client = _login(world)
+    assert client.get("/brief").status_code == 404  # no brief yet
+    (world["tmp"] / "digests" / "2026-12-16-6pm-24h-brief.md").write_text(
+        '# Brief\n\n**12 posts**\n\n<a id="Top news"></a>\n## Top news\n\n- [a post](https://x.com/a/status/1)'
+        " <script>alert(1)</script> [bad](javascript:alert(1))\n", encoding="utf-8")
+    assert 'href="/brief"' in client.get("/").text
+    page = client.get("/brief").text
+    assert "<h2>Top news</h2>" in page and '<a id="Top news"></a>' in page
+    assert 'href="https://x.com/a/status/1"' in page and "<strong>12 posts</strong>" in page
+    assert "<script>" not in page and "&lt;script&gt;" in page and "javascript:" not in page

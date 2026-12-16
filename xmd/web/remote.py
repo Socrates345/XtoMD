@@ -18,7 +18,7 @@ from .status import Status
 DEFAULT_HOST = "xmd-vps-status"  # the ~/.ssh/config alias `xmd serve` asks when given neither --vps nor --local
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # an alias, never something ssh could read as an option
 TIMEOUT_SECONDS = 30
-MAX_BYTES = 2 * 1024 * 1024
+MAX_BYTES = 8 * 1024 * 1024  # a ~1 MB brief travels in the snapshot, JSON-escaped (non-ASCII grows to \uXXXX)
 
 
 def check_host(host: str) -> str:

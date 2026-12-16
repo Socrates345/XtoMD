@@ -23,6 +23,7 @@ from ..summary.engine import API_KEY_ENV_VAR
 from .sources_edit import Line, Listing, read_listing
 
 TIMER = "xmd-brief.timer"
+MAX_BRIEF = 1_500_000  # characters (briefs measured up to ~1 MB) of the newest brief the page shows; a longer one is cut, and says so
 KEYS = (X_API_KEY_ENV_VAR, TWEETAPI_API_KEY_ENV_VAR, API_KEY_ENV_VAR)
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
@@ -67,6 +68,7 @@ class Status:
     brief_name: str = ""
     brief_at: str = ""
     brief_size: str = ""
+    brief_text: str = ""  # the newest brief itself, for its reading page (MAX_BRIEF characters at most)
     next_run: str = ""
     running: bool = False
     keys: dict[str, bool] = field(default_factory=dict)
@@ -109,6 +111,15 @@ def _newest_brief(digests: Path) -> tuple[str, str, str]:
     return newest.name, at, size
 
 
+def _brief_text(digests: Path, name: str) -> str:
+    """The newest brief's text, cut at MAX_BRIEF characters ("" when there is none)."""
+    if not name:
+        return ""
+    with (digests / name).open(encoding="utf-8", errors="replace") as f:
+        text = f.read(MAX_BRIEF + 1)
+    return text if len(text) <= MAX_BRIEF else text[:MAX_BRIEF] + "\n\n*(cut here: the brief is longer than this page shows)*\n"
+
+
 def _feed_states(listing: Listing, db: Path, youtube: bool = False) -> list[FeedState]:
     rows = FeedStore(db).feed_rows() if db.exists() else {}
     states = []
@@ -146,6 +157,7 @@ def read_status(config: str | Path, run=subprocess.run) -> Status:
     status.x_fetched_at = meta.get("last_run_at", "")[:16].replace("T", " ")
     status.x_report = FetchReport.from_json(meta.get("last_fetch_report", ""))
     status.brief_name, status.brief_at, status.brief_size = _newest_brief(digests)
+    status.brief_text = _brief_text(digests, status.brief_name)
     status.next_run = next_run(run)
     status.running = is_running(digests)
     # only the key of the X backend in use (the other one is not needed), set in the environment, .env or sources.yaml

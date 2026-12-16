@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from xmd.web.remote import Remote, check_host
+from xmd.web.remote import MAX_BYTES, Remote, check_host
 from xmd.web.snapshot import to_json
 from xmd.web.sources_edit import Listing
 from xmd.web.status import Status
@@ -53,7 +53,7 @@ def test_a_refresh_is_one_ssh_call_that_cannot_prompt_or_hang():
                                                                   "xmd@vps: Permission denied (publickey)."),
     ((2, b"", b"this key reads the VPS's state ... nothing else\n"), "the VPS could not read its state (exit 2)"),
     ((0, b"garbage", b""), "unreadable"),
-    ((0, b"x" * (2 * 1024 * 1024 + 1), b""), "more than a snapshot"),
+    ((0, b"x" * (MAX_BYTES + 1), b""), "more than a snapshot"),
     (subprocess.TimeoutExpired("ssh", 30), "did not answer within 30 seconds"),
     (FileNotFoundError("ssh"), "ssh is not installed"),
 ])

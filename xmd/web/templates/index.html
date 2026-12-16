@@ -3,65 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XtoMD</title>
+<title>RSS4</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+{% macro grouped(items, attr, empty) %}
+{# one foldable sub-section per `## group` of the list, in the list's order; entries before the first group on top #}
+<div class="groups">
+  {% set top = items|selectattr(attr, "equalto", "")|list %}
+  {% if top %}<ul class="list">{% for item in top %}{{ caller(item) }}{% endfor %}</ul>{% endif %}
+  {% for g in items|map(attribute=attr)|unique|reject("equalto", "") %}
+  {% set members = items|selectattr(attr, "equalto", g)|list %}
+  <details class="sub">
+    <summary>{{ g|capitalize }} <span class="dim">{{ members|length }}</span></summary>
+    <ul class="list">{% for item in members %}{{ caller(item) }}{% endfor %}</ul>
+  </details>
+  {% endfor %}
+  {% if not items %}<p class="dim">{{ empty }}</p>{% endif %}
+</div>
+{% endmacro %}
 <main>
 <header>
   <div>
-    <h1>XtoMD</h1>
-    <p class="tagline">Your sources, once a day. Then put the phone down.</p>
+    <h1>RSS4</h1>
+    <p class="tagline">Daily digest in one place</p>
   </div>
-  {% if s %}{% set missing = s.keys.values()|reject|list|length %}
-  <details class="keys">
-    <summary>Keys {% if missing %}<span class="bad">{{ missing }} not set</span>{% else %}<span class="ok">✓</span>{% endif %}</summary>
-    <ul class="list">
-    {% for name, ok in s.keys.items() %}<li><span>{{ name }}</span><span class="{% if ok %}ok{% else %}dim{% endif %}">{% if ok %}set{% else %}not set{% endif %}</span></li>{% endfor %}
-    </ul>
-    <p class="dim">Set in .env or sources.yaml on the server, never on this page.</p>
-  </details>
-  {% endif %}
+  <div class="corner">
+    <span class="chip" title="{% if remote %}{{ remote.host }}{% if made_at %}, as it was at {{ made_at }}{% endif %}. Read-only: lists and briefs are changed from the phone's page.{% elif s and not s.next_run %}No brief timer here. Briefs made on the VPS are not shown: xmd serve without --local shows the VPS.{% else %}This machine's own state.{% endif %}">
+      {% if remote %}<strong>VPS</strong> <span class="dim">{{ remote.host }}{% if made_at %} · {{ made_at[11:16] }}{% endif %}</span> <span class="tag">read-only</span>
+      {% else %}<strong>This machine</strong>{% if s and not s.next_run %} <span class="tag">no timer</span>{% endif %}{% endif %}
+      <form method="post" action="/do/refresh"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small" title="Refresh">↻</button></form>
+    </span>
+    {% if s %}{% set missing = s.keys.values()|reject|list|length %}
+    <details class="keys">
+      <summary>Keys {% if missing %}<span class="bad">{{ missing }} not set</span>{% else %}<span class="ok">✓</span>{% endif %}</summary>
+      <div class="panel">
+      <ul class="list">
+      {% for name, ok in s.keys.items() %}<li><span>{{ name }}</span><span class="{% if ok %}ok{% else %}dim{% endif %}">{% if ok %}set{% else %}not set{% endif %}</span></li>{% endfor %}
+      </ul>
+      <p class="dim">Set in .env or sources.yaml on the server, never on this page.</p>
+      </div>
+    </details>
+    {% endif %}
+  </div>
 </header>
 
 {% if message %}<p class="note ok">{{ message }}</p>{% endif %}
 {% if error %}<p class="note bad">{{ error }}</p>{% endif %}
-
-<div class="note source row">
-  <span>{% if remote %}<strong>VPS</strong> <span class="dim">({{ remote.host }}{% if made_at %}, as it was at {{ made_at }}{% endif %}). Read-only: lists and briefs are changed from the phone's page.</span>
-  {% elif not s.next_run %}<strong>This machine</strong> <span class="dim">(no brief timer here). Briefs made on the VPS are not shown: <code>xmd serve</code> without <code>--local</code> shows the VPS.</span>
-  {% else %}<strong>This machine</strong>{% endif %}</span>
-  <form method="post" action="/do/refresh"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Refresh</button></form>
-</div>
 {% if remote and remote.error %}<p class="note bad">Refresh failed: {{ remote.error }}.{% if s %} Shown: the last answer, from {{ loaded_at }}.{% else %} Not set up yet: docs/remote-setup.md, step 3.7. This machine's own state: <code>xmd serve --local</code>.{% endif %}</p>{% endif %}
 
 {% if s %}
 
-<section class="card">
-  <h2>Next brief</h2>
-  <dl>
-    <dt>Next run</dt><dd>{{ s.next_run or "no timer on this machine" }}</dd>
-    <dt>Now</dt><dd>{% if s.running %}a brief is being made{% else %}idle{% endif %}</dd>
-    <dt>Latest brief</dt>
-    <dd>{% if s.brief_name %}{{ s.brief_name }} <span class="dim">({{ s.brief_at }}{% if s.brief_size %} · {{ s.brief_size }}{% endif %})</span>{% else %}none yet{% endif %}</dd>
-  </dl>
-  {% if not remote %}
-  <div class="row">
-    <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="24h"><button {% if s.running %}disabled{% endif %}>Run now: last 24 h</button></form>
-    <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="since"><button {% if s.running %}disabled{% endif %}>Run now: since the last brief</button></form>
+<section class="card brief-bar">
+  <div class="facts">
+    <span><span class="dim">Latest</span> {% if s.brief_name %}<strong>{{ s.brief_at }}</strong>{% if s.brief_size %} <span class="dim">· {{ s.brief_size }}</span>{% endif %}{% else %}none yet{% endif %}</span>
+    <span><span class="dim">Next</span> {{ s.next_run or "no timer" }}</span>
+    <span>{% if s.running %}<span class="ok">● a brief is being made</span>{% else %}<span class="dim">idle</span>{% endif %}</span>
   </div>
-  <form method="get" action="/" class="row">
-    <label>Daily at <input name="at" value="{{ at }}" placeholder="18:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" size="5" required></label>
-    <span class="dim">{{ zone }}</span>
-    <button>Show the command</button>
-  </form>
-  {% if schedule %}<p class="dim">Run this on the server, as root (this page never gets root):</p><pre>{{ schedule }}</pre>{% endif %}
-  {% endif %}
+  <div class="row">
+    {% if s.brief_name %}<a class="button" href="/brief">Read the latest brief</a>{% endif %}
+    {% if not remote %}
+    <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="24h"><button class="small" {% if s.running %}disabled{% endif %}>Run: last 24 h</button></form>
+    <form method="post" action="/do/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="window" value="since"><button class="small" {% if s.running %}disabled{% endif %}>Run: since the last brief</button></form>
+    <details class="when"{% if schedule %} open{% endif %}>
+      <summary class="dim">Daily time…</summary>
+      <form method="get" action="/" class="row">
+        <label>Daily at <input name="at" value="{{ at }}" placeholder="18:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" size="5" required></label>
+        <span class="dim">{{ zone }}</span>
+        <button class="small">Show the command</button>
+      </form>
+      {% if schedule %}<p class="dim">Run this on the server, as root (this page never gets root):</p><pre>{{ schedule }}</pre>{% endif %}
+    </details>
+    {% endif %}
+  </div>
 </section>
 
 <div class="sources">
 <section class="card">
-  <h2>X</h2>
+  <h2>X to MD</h2>
   <dl>
     <dt>Last fetch</dt><dd>{{ s.x_fetched_at or "never" }}{% if s.x_report %} <span class="dim">· {{ s.x_report.sources }} accounts asked</span>{% endif %}</dd>
     {% if s.x_report and not s.x_report.clean %}
@@ -74,16 +93,10 @@
     {% endif %}
   </dl>
   <h3>Following ({{ s.x_list.lines|length }})</h3>
-  {% set ns = namespace(group=None) %}
-  <ul class="list">
-  {% for line in s.x_list.lines %}
-    {% if line.group != ns.group %}{% set ns.group = line.group %}{% if line.group %}<li class="group">{{ line.group }}</li>{% endif %}{% endif %}
+  {% call(line) grouped(s.x_list.lines, "group", "nobody yet") %}
     <li><span>@{{ line.key.lstrip("@") }}{% if line.options %} <span class="dim">{{ line.options }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/x-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.x_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
-  {% else %}
-    <li class="dim">nobody yet</li>
-  {% endfor %}
-  </ul>
+  {% endcall %}
   {% if not remote %}
   <form method="post" action="/do/x-add" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.x_list.sha }}">
@@ -97,17 +110,11 @@
 </section>
 
 <section class="card">
-  <h2>Feeds <span class="dim">Substack, blogs, RSS, YouTube</span></h2>
-  <ul class="list">
-  {% set ns2 = namespace(group=None) %}
-  {% for f in s.feeds %}{% set line = f.line %}
-    {% if line.group != ns2.group %}{% set ns2.group = line.group %}{% if line.group %}<li class="group">{{ line.group }}</li>{% endif %}{% endif %}
+  <h2>Feeds <span class="dim">Substack, blogs, RSS</span></h2>
+  {% call(f) grouped(s.feeds|rejectattr("kind", "equalto", "youtube")|list, "line.group", "no feed yet") %}{% set line = f.line %}
     <li><span>@{{ f.handle }} <span class="kind">{{ f.kind }}</span>{% if f.kind == "website" and f.title %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
-  {% else %}
-    <li class="dim">no feed yet</li>
-  {% endfor %}
-  </ul>
+  {% endcall %}
   {% if not remote %}
   <form method="post" action="/do/feed-add" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}">
@@ -123,16 +130,18 @@
 
 <section class="card">
   <h2>YouTube <span class="dim">channels, in sources/yt.md</span></h2>
-  <ul class="list">
-  {% set ns3 = namespace(group=None) %}
-  {% for f in s.channels %}{% set line = f.line %}
-    {% if line.group != ns3.group %}{% set ns3.group = line.group %}{% if line.group %}<li class="group">{{ line.group }}</li>{% endif %}{% endif %}
+  {% call(f) grouped(s.channels, "line.group", "no channel yet") %}{% set line = f.line %}
     <li><span>@{{ f.handle }}{% if f.title and f.title != f.handle %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/yt-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.yt_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
-  {% else %}
-    <li class="dim">no channel yet</li>
-  {% endfor %}
-  </ul>
+  {% endcall %}
+  {% set yt_in_rss = s.feeds|selectattr("kind", "equalto", "youtube")|list %}
+  {% if yt_in_rss %}
+  <p class="dim">Also in sources/rss.md:</p>
+  {% call(f) grouped(yt_in_rss, "line.group", "") %}{% set line = f.line %}
+    <li><span>@{{ f.handle }} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
+      {% if not remote %}<form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
+  {% endcall %}
+  {% endif %}
   {% if not remote %}
   <form method="post" action="/do/yt-add" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.yt_list.sha }}">
