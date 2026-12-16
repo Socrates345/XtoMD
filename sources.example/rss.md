@@ -5,7 +5,7 @@
 // A feed is:
 //   substack:NAME           https://NAME.substack.com/feed
 //   youtube:UC...           a channel, by the 24-character id on its page
-//   https://...             a feed's address (`xmd feeds add https://a-site.example` finds a site's)
+//   https://...             a feed's address, or a site's: its feed is found at the first fetch
 //   https://... | page:/Post/   a site with no feed: its page's links under /Post/ are its posts
 // As an address holds "//", a comment starts only at the beginning of a line or after a space.
 //

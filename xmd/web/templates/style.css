@@ -27,6 +27,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); bor
 .dim { color: var(--dim); font-size: .9rem; }
 .ok { color: var(--ok); }
 .bad { color: var(--bad); }
+.kind { color: var(--dim); font-size: .75rem; border: 1px solid var(--dim); border-radius: .6rem; padding: 0 .4rem; }
 .note { padding: .6rem .8rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
 .note.ok { border-color: var(--ok); }
 .note.bad { border-color: var(--bad); }

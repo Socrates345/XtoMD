@@ -20,7 +20,7 @@ It runs on your laptop, or on a small VPS that sends the brief to your phone eve
 ```mermaid
 flowchart LR
     A["sources/x.md"] --> B["fetch tweets"] --> D["LLM summary"] --> F["brief.md"]
-    R["sources/rss.md"] --> G["fetch feeds"] -->|"new posts, no LLM"| F
+    R["sources/rss.md, yt.md"] --> G["fetch feeds"] -->|"new posts, no LLM"| F
     G --> L["Read later.md"]
 ```
 
@@ -49,6 +49,13 @@ ACME confirms the Globex deal will close in Q1.
 - **Sized.** `--keep 30` keeps 30% of the day.
 - **Private.** On the laptop the model is your own GPU. Feeds are read straight from their sites.
 
+## Daily usage
+
+```powershell
+. .\.venv\Scripts\Activate.ps1
+xmd serve
+```
+
 ## Setup on the laptop
 
 You need Python 3.10+, [LM Studio](https://lmstudio.ai) and a key from [tweetapi.com](https://tweetapi.com) or [twitterapi.io](https://twitterapi.io).
@@ -58,7 +65,7 @@ python -m venv .venv
 . .\.venv\Scripts\Activate.ps1
 pip install -e .
 cp sources.example.yaml sources.yaml    # your X backend and its key
-cp -r sources.example sources           # your accounts in x.md, your feeds in rss.md
+cp -r sources.example sources           # your accounts in x.md, your feeds in rss.md, channels in yt.md
 ```
 
 ### LM Studio setup
@@ -89,6 +96,12 @@ NewsFrank | name:Frank Wire | priority:high
 ```text
 substack:example
 https://blog.example.org/feed.xml
+```
+
+`sources/yt.md`, one YouTube channel per line:
+
+```text
+@channel_name
 ```
 
 `xmd feeds add https://blog.example.org` finds a site's feed for you, and for a site with none, `--page /Post/` watches its page for new links; `xmd feeds import-opml file.opml` imports from Feedly or another reader. All options: [docs/usage.md](docs/usage.md#config).

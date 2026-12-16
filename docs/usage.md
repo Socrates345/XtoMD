@@ -83,7 +83,7 @@ Run all commands from the repo root. `--config` and `--version` go before the su
 | `xmd digest` | `--full` | off | Also write the full digest, `<stamp>.md`. |
 | `xmd digest` | `--quick` | off | Also write the quick digest, `<stamp>-quick.md`. |
 | `xmd sources` | | | List the configured handles with their group. |
-| `xmd feeds list` | | | The feeds `sources/rss.md` lists, each with its last fetch (ok, unchanged, or failed and why). |
+| `xmd feeds list` | | | The feeds `sources/rss.md` and `sources/yt.md` list, each with its last fetch (ok, unchanged, or failed and why). |
 | `xmd feeds fetch` | | | Fetch the feeds now. A brief fetches them itself: this is for checking a new list. |
 | `xmd feeds add ADDRESS` | `--name`, `--group`, `--yes` | asks before adding | Find the feed behind a site's address (or take `substack:NAME`, `youtube:UC...`, a feed URL), show its 3 latest titles, add it to `rss.md`. With no feed found, it says where most of the page's links go (`/Post/ (60)`). |
 | `xmd feeds add ADDRESS` | `--page PREFIX` | | The site has no feed: watch the page instead, its posts being its links under `PREFIX` ([Pages without a feed](#pages-without-a-feed)). |
@@ -123,7 +123,7 @@ None of `xmd feeds` and `xmd serve` needs the X key. `xmd feeds fetch`, and `add
 - `level:high` or `level:low`: ×1.5 or ×0.5 of the usual share for the summaries. On a handle it is that account's own and wins over its group's (`level:normal` too, in a high or low group). A recap group ignores a level, its handles' too. Under `--keep`, image tweets get room by their group's level only.
 - A list written the old way still loads: `handle | Display Name | priority`, and `## group | recap` or `| high`.
 
-**`sources/rss.md`**: one feed per line, the same grammar as `x.md` with a feed where the handle would be (see [Feeds](#feeds)). A feed is its URL, or `substack:NAME` (`https://NAME.substack.com/feed`), or `youtube:UC...` (a channel's feed, by the 24-character id from its page). As a URL holds `//`, a comment starts only at the beginning of a line or after a space.
+**`sources/rss.md`**: one feed per line, the same grammar as `x.md` with a feed where the handle would be (see [Feeds](#feeds)). A feed is its URL (a site's own address works too: [its feed is found](#a-sites-address)), or `substack:NAME` (`https://NAME.substack.com/feed`), or `youtube:UC...` (a channel's feed, by the 24-character id from its page). As a URL holds `//`, a comment starts only at the beginning of a line or after a space.
 
 | Variable | Goes on | Values | What it does |
 | --- | --- | --- | --- |
@@ -134,11 +134,13 @@ None of `xmd feeds` and `xmd serve` needs the X key. `xmd feeds fetch`, and `add
 | `hide` | feed, group | keywords | Drops the posts whose title or subtitle has one of them. |
 | `page` | feed | a path, e.g. `page:/Post/` | The address is a web page with no feed: its links under that path are its posts ([Pages without a feed](#pages-without-a-feed)). |
 
+**`sources/yt.md`**: the YouTube channels you follow, one per line, in the same grammar as `rss.md` (groups, `name`, `priority`, `readlater`, `only`, `hide`; no `page`). A channel is `@channel_name` (as in `https://www.youtube.com/@channel_name`, which works too) or `youtube:UC...`. A handle's page is no feed: its feed (`videos.xml?channel_id=UC...`) is [found at the first fetch](#a-sites-address), from the RSS link or the channel id the page names. Its videos join the same "New to read" block; a channel listed in both files is read once, as `rss.md` lists it. The settings page has a YouTube card for it.
+
 **`sources.yaml`**: your API keys and settings — see `sources.example.yaml`.
 
 ## Feeds
 
-Substack newsletters, blogs, any RSS or Atom feed and YouTube channels, listed in `sources/rss.md`. Without that file nothing here runs and the brief is the X brief it always was.
+Substack newsletters, blogs, any RSS or Atom feed and YouTube channels, listed in `sources/rss.md` and `sources/yt.md`. Without either file nothing here runs and the brief is the X brief it always was.
 
 - **When.** `make_brief.py` fetches the feeds right after the tweets (not with `--no-fetch`). Nothing a feed does can stop the brief: a feed that fails is a line in the run's output and at the end of the block, and the X part goes on.
 - **What is new.** A post is announced once, in the first brief after it is fetched, and never again. On a feed's first fetch only what it published in the last 24 hours counts (`FIRST_FETCH_HOURS`, `xmd/feeds/store.py`), so subscribing to a blog does not bring its archive; a post first seen when it was already more than 7 days old is never announced (`STALE_DAYS`). A post its feed has dropped, and a feed taken out of `rss.md`, are forgotten after 90 days (`FORGET_DAYS`). The feeds' memory is `feeds.db`, next to `xmd.db`.
@@ -147,6 +149,7 @@ Substack newsletters, blogs, any RSS or Atom feed and YouTube channels, listed i
 - **Only once marked shown.** The posts are marked as said only after the brief, and its fragment, are written: a run that stops before leaves them to the next brief. `assemble_brief.py --no-feeds` leaves the feeds out of one brief, and what they have new waits for the next.
 - **How it asks.** Each feed straight from its site (no RSSHub or other service in between), as `XtoMD-feeds/<version>`, with the ETag and Last-Modified of the last answer, so an unchanged feed costs its site almost nothing. 4 sites at a time, one request at a time per site, 2 minutes for the whole fetch (`RUN_SECONDS`, `xmd/feeds/fetch.py`), 5 MB at most per feed. A failing feed is asked again after 1, 2, 4... hours, at most a week apart, and a `Retry-After` is honoured.
 - **Pages without a feed.** <a id="pages-without-a-feed"></a>For a site with none, `https://site.example/ | page:/Post/` watches the page itself: each link to the same site whose path starts with `/Post/` is a post, titled by the link's text. A link the page did not show before is a new post; on the first fetch every link counts as already there, so the site's archive is not announced. Such a post has no date and no subtitle. It works on a page that lists its posts as plain links (most hand-made blogs); a page built by JavaScript shows none. `xmd feeds add https://site.example/` suggests the prefix when it finds no feed.
+- **A site's address instead of its feed.** <a id="a-sites-address"></a>When a listed address answers with a web page, the fetch looks up its feed as `xmd feeds add` does (the feeds the page names, then `/feed`, `/rss`, `/feed.xml`, `/atom.xml`, `/index.xml`, `/rss.xml` at its root: `COMMON_PATHS`, `xmd/feeds/discover.py`), reads it at once and asks it instead from then on. The feed found is kept in `feeds.db` (`found_url`), never written to `rss.md`; `xmd feeds list` and the web page show it. If that feed later stops being one, it is looked up again. No feed found: the feed fails as any other, saying where the page's posts seem to be, for a `page:` line. A lookup starts only while the fetch's 2 minutes last, else it waits for the next try.
 - **What it refuses.** An address that is not http(s), or a host that resolves to a private, loopback or link-local address (checked again at each redirect, and the connection pinned to the address checked); a feed declaring XML entities; a body that is not a feed. The fetch reads no proxy setting from the environment.
 
 ## The brief
@@ -303,7 +306,7 @@ Checks a run's summaries and writes `digests/<date>-<hour>-<window>-brief.md`. A
 - **Feeds:** each feed's last fetch, failure or move; subscribe by a site's address (the feed behind it is found as `xmd feeds add` does), remove, **Fetch feeds now**.
 - **Keys:** whether each key is set in `.env` or the environment, never what it is. Keys are edited in `.env` only.
 
-An edit adds or removes one line of `x.md` or `rss.md` and leaves every other byte as it was (comments, order, line ends); options such as `priority:high` stay a matter for the file itself. It is refused if the list changed since the page was loaded, and while a brief is being made; the list before it is copied to `sources/.backup/` (the last 30 kept).
+An edit adds or removes one line of `x.md`, `rss.md` or `yt.md` and leaves every other byte as it was (comments, order, line ends); options such as `priority:high` stay a matter for the file itself. It is refused if the list changed since the page was loaded, and while a brief is being made; the list before it is copied to `sources/.backup/` (the last 30 kept).
 
 **Whose state.** A line at the top says which machine the page shows, with a **Refresh** button.
 
@@ -323,7 +326,7 @@ It answers only on 127.0.0.1, only for the Host `127.0.0.1:8787` or `localhost:8
 | `section summary ...: skipped` | The server was down at assemble time: start it and run `assemble_brief.py` again; cached answers aren't asked twice. |
 | chunks FAILED "too thin" or "hit the token cap" | The model can't follow the format: try another model; look at `run_stats.py`. |
 | `no export in digests/.export` | Run `xmd digest` first. |
-| `feeds: ... 1 failed`, or `*Feeds not fetched: ...*` at the end of the block | `xmd feeds list` says why. `HTTP 403` from a VPS: some sites turn away data-center addresses; `not a feed`: the address is a page, `xmd feeds add` finds its feed. A feed that `moved` names its new address: put it in `rss.md`. |
+| `feeds: ... 1 failed`, or `*Feeds not fetched: ...*` at the end of the block | `xmd feeds list` says why. `HTTP 403` from a VPS: some sites turn away data-center addresses; `a web page, and no feed found behind it`: the site has none (try the `page:` it suggests, [Pages without a feed](#pages-without-a-feed)). A feed that `moved` names its new address: put it in `rss.md`. |
 | `a brief is being made: try again in a few minutes` | `xmd feeds` and the settings page never write while a brief runs: wait for it to end. |
 | `the UI is already open in another session` | Port 8787 is taken, by another `xmd serve` most likely: close that session first. |
 | `unknown option 'hgih' on group ...` (or `on @handle`), `unknown value ...` | A typo in `sources/x.md`: the message lists what that line can take. Not caught: a mistyped variable right after the handle on a line with no `name:`, which is read as the display name, the old way (`xmd sources` shows it). |
@@ -336,7 +339,7 @@ xmd/        the tool. cli.py: the `xmd` command.
   ingest/     fetcher, filters, and adapters/: the X APIs.
   digest/     render, trending, export: the digests.
   summary/    the model side: chunk, prompt, engine, runner; verify, topics, sections, brief.
-  feeds/      the feeds of sources/rss.md: config, net (the address guard), fetch, parse, store (feeds.db), announce, discover, opml, cli.
+  feeds/      the feeds of sources/rss.md and yt.md: config, net (the address guard), fetch, parse, store (feeds.db), announce, discover, opml, cli.
   web/        `xmd serve`, the settings page: app, security, status, sources_edit, serve, templates/.
 prompts/    brief.md (chunk prompt), section.md (section-summary prompt), detect.md and translate.md (languages)
 scripts/    the daily pipeline: make_brief.py, run_system.py, assemble_brief.py, smoke_engine.py

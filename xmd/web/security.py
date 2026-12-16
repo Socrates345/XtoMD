@@ -6,7 +6,8 @@
   this one through a name that resolves to 127.0.0.1 (DNS rebinding).
 - **POST.** The Origin (else the Referer) must be this page's own, Sec-Fetch-Site (when sent) same-origin, the body
   a plain form of at most 64 KB, and its `csrf` field the session's token.
-- **Headers.** A CSP that allows no script at all and nothing from elsewhere, no framing, no referrer, no cache.
+- **Headers.** A CSP that allows no script at all and nothing from elsewhere, no framing, no referrer to
+  other sites (same-origin: `no-referrer` makes browsers send `Origin: null` on the page's own forms), no cache.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'
 HEADERS = [
     (b"content-security-policy", CSP.encode()),
     (b"x-frame-options", b"DENY"),
-    (b"referrer-policy", b"no-referrer"),
+    (b"referrer-policy", b"same-origin"),  # no-referrer would make browsers send `Origin: null`
     (b"cache-control", b"no-store"),
     (b"x-content-type-options", b"nosniff"),
     (b"cross-origin-opener-policy", b"same-origin"),

@@ -10,12 +10,13 @@ import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ..core.config import TWEETAPI_API_KEY_ENV_VAR, X_API_KEY_ENV_VAR, read_digest_dir, read_sources_dir, read_storage
 from ..core.envfile import keys_set
 from ..core.locks import is_running
 from ..core.models import FetchReport
-from ..feeds.config import expand
+from ..feeds.config import expand, expand_channel, platform_of
 from ..feeds.store import FeedStore
 from ..summary.engine import API_KEY_ENV_VAR
 from .sources_edit import Line, Listing, read_listing
@@ -35,12 +36,31 @@ class FeedState:
     state: str
     moved_to: str = ""
 
+    @property
+    def kind(self) -> str:
+        """What the page says the feed is: substack, youtube or website (any other feed or watched page)."""
+        return platform_of(self.url) or "website"
+
+    @property
+    def handle(self) -> str:
+        """Its short name, shown after an "@" as for X: the Substack's name, the channel's title (else its id), or
+        the site's host."""
+        host = (urlsplit(self.url).hostname or "").lower()
+        if self.kind == "substack" and host.endswith(".substack.com"):
+            return host.removesuffix(".substack.com")
+        if self.kind == "youtube":
+            path = urlsplit(self.url).path
+            return path[2:] if path.startswith("/@") else self.title or self.url.rpartition("channel_id=")[2]
+        return host.removeprefix("www.") or self.key
+
 
 @dataclass
 class Status:
     x_list: Listing
     feed_list: Listing
+    yt_list: Listing = field(default_factory=lambda: Listing(Path("yt.md"), "", "\n", False, ""))  # none: empty
     feeds: list[FeedState] = field(default_factory=list)
+    channels: list[FeedState] = field(default_factory=list)  # yt.md's
     x_fetched_at: str = ""
     x_report: FetchReport | None = None
     brief_name: str = ""
@@ -88,11 +108,11 @@ def _newest_brief(digests: Path) -> tuple[str, str, str]:
     return newest.name, at, size
 
 
-def _feed_states(listing: Listing, db: Path) -> list[FeedState]:
+def _feed_states(listing: Listing, db: Path, youtube: bool = False) -> list[FeedState]:
     rows = FeedStore(db).feed_rows() if db.exists() else {}
     states = []
     for line in listing.lines:
-        url = expand(line.key) or ""
+        url = (expand_channel(line.key) if youtube else expand(line.key)) or ""
         row = rows.get(url)
         if row is None or not row["last_fetch_at"]:
             states.append(FeedState(line, line.key, url, "", None, "never fetched"))
@@ -100,6 +120,8 @@ def _feed_states(listing: Listing, db: Path) -> list[FeedState]:
         failed = row["last_status"] == "error"
         state = (f"failed {row['last_fetch_at'][:16].replace('T', ' ')}: {row['last_error']}" if failed
                  else f"ok {row['last_fetch_at'][:16].replace('T', ' ')}")
+        if row["found_url"]:  # rss.md lists a web page: the feed found behind it is the one read
+            state += f" · feed found at {row['found_url']}"
         states.append(FeedState(line, line.key, url, row["title"] or "", not failed, state, row["moved_to"] or ""))
     return states
 
@@ -109,8 +131,10 @@ def read_status(config: str | Path, run=subprocess.run) -> Status:
     sources = read_sources_dir(config)
     digests = read_digest_dir(config)
     storage = read_storage(config)
-    status = Status(x_list=read_listing(sources / "x.md"), feed_list=read_listing(sources / "rss.md"))
+    status = Status(x_list=read_listing(sources / "x.md"), feed_list=read_listing(sources / "rss.md"),
+                    yt_list=read_listing(sources / "yt.md"))
     status.feeds = _feed_states(status.feed_list, storage.with_name("feeds.db"))
+    status.channels = _feed_states(status.yt_list, storage.with_name("feeds.db"), youtube=True)
     meta = _meta(storage)
     status.x_fetched_at = meta.get("last_run_at", "")[:16].replace("T", " ")
     status.x_report = FetchReport.from_json(meta.get("last_fetch_report", ""))

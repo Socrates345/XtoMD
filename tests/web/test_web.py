@@ -89,6 +89,8 @@ def test_nothing_is_shown_without_the_link_and_every_answer_carries_the_headers(
     assert "script-src" not in response.headers["content-security-policy"]  # default-src 'none': no script at all
     assert response.headers["content-security-policy"].startswith("default-src 'none'")
     assert response.headers["x-frame-options"] == "DENY" and response.headers["cache-control"] == "no-store"
+    # not no-referrer: under it browsers send `Origin: null` on the page's own forms, and every POST is refused
+    assert response.headers["referrer-policy"] == "same-origin"
     assert "server" not in response.headers
 
 
@@ -195,6 +197,21 @@ def test_a_feed_is_found_behind_its_address_and_added_by_its_feed_url(world):
                  sha=_sha(world, "rss.md")).status_code == 400
 
 
+def test_a_youtube_channel_is_followed_by_its_at_name_in_yt_md(world):
+    _login(world)
+    yt = world["tmp"] / "sources" / "yt.md"
+    assert _post(world, "yt-add", channel="some_channel", group="ai", sha="").status_code == 303  # no yt.md yet
+    assert _post(world, "yt-add", channel="https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv", group="",
+                 sha=_sha(world, "yt.md")).status_code == 303
+    assert yt.read_text(encoding="utf-8") == "youtube:UCabcdefghijklmnopqrstuv\n## ai\n@some_channel\n"
+    page = world["client"].get("/").text
+    assert "@some_channel" in page and 'action="/do/yt-remove"' in page
+    for typed in ("@some_channel", "https://evil.example/@x", "@a"):
+        assert _post(world, "yt-add", channel=typed, group="", sha=_sha(world, "yt.md")).status_code == 400
+    assert _post(world, "yt-remove", index="2", line="@some_channel", sha=_sha(world, "yt.md")).status_code == 303
+    assert "@some_channel" not in yt.read_text(encoding="utf-8")
+
+
 def test_run_now_starts_the_brief_script_and_only_with_a_known_window(world):
     _login(world)
     assert _post(world, "run", window="24h").headers["location"] == "/?done=run"
@@ -279,7 +296,7 @@ def test_the_vps_page_shows_the_vps_state_not_this_machines(vps):
 
 def test_the_vps_page_has_no_form_that_changes_anything(vps):
     page = _login(vps).get("/").text
-    for action in ("x-add", "x-remove", "feed-add", "feed-remove", "run", "fetch-feeds"):
+    for action in ("x-add", "x-remove", "feed-add", "feed-remove", "yt-add", "yt-remove", "run", "fetch-feeds"):
         assert f'action="/do/{action}"' not in page
     assert 'action="/do/refresh"' in page and "Show the command" not in page
 
@@ -288,6 +305,7 @@ def test_the_vps_page_has_no_form_that_changes_anything(vps):
     ("x-add", {"handle": "zed", "group": ""}),
     ("x-remove", {"index": "1", "line": "alice | name:<b>Al</b>\r"}),
     ("feed-add", {"address": "https://blog.example.org"}),
+    ("yt-add", {"channel": "@some_channel"}),
     ("run", {"window": "24h"}),
     ("fetch-feeds", {}),
 ])

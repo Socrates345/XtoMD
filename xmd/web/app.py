@@ -18,6 +18,7 @@ from starlette.routing import Route
 
 from ..core.config import read_digest_dir
 from ..core.locks import Busy, is_running
+from ..feeds.config import expand_channel
 from ..feeds.discover import NoFeed, discover, watch_page
 from ..feeds.page import check_prefix
 from ..feeds.fetch import new_client
@@ -175,8 +176,18 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
                 line = found.url + (f" | page:{found.page}" if found.page else "")
                 add(state.feed_list, line, group, form.get("sha", ""), digests)
                 done = "added"
-            elif action in ("x-remove", "feed-remove"):
-                listing = state.x_list if action == "x-remove" else state.feed_list
+            elif action == "yt-add":
+                typed = form.get("channel", "").strip()
+                url = expand_channel(typed if typed.startswith(("@", "youtube:")) or "/" in typed else f"@{typed}")
+                if url is None:
+                    raise Invalid("not a YouTube channel: write its @name, as in https://www.youtube.com/@name")
+                if url in {f.url for f in state.feeds + state.channels}:
+                    raise Invalid("that channel is in the list already")
+                line = f"@{url.rpartition('/@')[2]}" if "/@" in url else f"youtube:{url.rpartition('channel_id=')[2]}"
+                add(state.yt_list, line, check_group(form.get("group", "")), form.get("sha", ""), digests)
+                done = "added"
+            elif action in ("x-remove", "feed-remove", "yt-remove"):
+                listing = {"x-remove": state.x_list, "feed-remove": state.feed_list, "yt-remove": state.yt_list}[action]
                 index = int(form.get("index", "-1")) if form.get("index", "").isdigit() else -1
                 remove(listing, index, form.get("line", ""), form.get("sha", ""), digests)
                 done = "removed"

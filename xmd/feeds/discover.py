@@ -1,4 +1,5 @@
-"""From an address you paste to the feed behind it, once, when a feed is added (never at brief time).
+"""From an address you paste to the feed behind it: when a feed is added, and at fetch time for a page rss.md lists
+as if it were a feed (run.py; once, then the feed found is asked instead).
 
 Tried in order: the address itself (it may already be a feed, or a shorthand); the feeds a page announces in its
 `<link rel="alternate">` tags; then the usual places (/feed, /rss, ...) at the root of its site. Every request goes
@@ -8,6 +9,7 @@ titles, so you can see it's the right one before it is written to rss.md.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
@@ -21,6 +23,10 @@ from .net import Resolver, resolve
 from .page import parse_page, suggest_prefixes
 from .parse import NotAFeed, Parsed, parse_feed
 
+_YT_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")
+# a channel's page names its own id here (the feed it announces, when it does, is tried first)
+_YT_OWN_ID = re.compile(r'<link\s+rel="canonical"\s+href="https://www\.youtube\.com/channel/(UC[A-Za-z0-9_-]{22})"'
+                        r'|<meta\s+itemprop="(?:identifier|channelId)"\s+content="(UC[A-Za-z0-9_-]{22})"')
 COMMON_PATHS = ("/feed", "/rss", "/feed.xml", "/atom.xml", "/index.xml", "/rss.xml")
 FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/feed+xml", "application/xml", "text/xml")
 MAX_CANDIDATES = 4
@@ -41,6 +47,7 @@ class Discovered:
     title: str
     latest: list[str] = field(default_factory=list)
     page: str = ""  # watched as a page, its posts under this path (watch_page)
+    parsed: Parsed | None = field(default=None, repr=False)  # the feed as fetched, so a fetch run need not ask again
 
 
 class _Alternates(HTMLParser):
@@ -83,7 +90,11 @@ def discover(address: str, client: httpx.Client, resolver: Resolver = resolve) -
             pass
         root = f"{urlsplit(where).scheme}://{urlsplit(where).netloc}"
         candidates = [link for href in page.links if (link := web_link(urljoin(where, href)))][:MAX_CANDIDATES]
-        candidates += [root + path for path in COMMON_PATHS]
+        if (urlsplit(where).hostname or "").lower() in _YT_HOSTS:  # /feed, /rss... mean nothing there
+            candidates += [f"https://www.youtube.com/feeds/videos.xml?channel_id={m.group(1) or m.group(2)}"
+                           for m in _YT_OWN_ID.finditer(body.decode("utf-8", "replace")[:2_000_000])][:1]
+        else:
+            candidates += [root + path for path in COMMON_PATHS]
         for candidate in list(dict.fromkeys(candidates))[:MAX_CANDIDATES + len(COMMON_PATHS)]:
             parsed, _, _ = _try(client, candidate, resolver)
             if parsed is not None:
@@ -91,7 +102,7 @@ def discover(address: str, client: httpx.Client, resolver: Resolver = resolve) -
                 break
     if parsed is None or not parsed.entries and not parsed.title:
         raise NoFeed("no feed found there", suggest_prefixes(*(first_body or (body, where))))
-    return Discovered(url=found, title=parsed.title, latest=[e.title for e in parsed.entries[:3]])
+    return Discovered(url=found, title=parsed.title, latest=[e.title for e in parsed.entries[:3]], parsed=parsed)
 
 
 def watch_page(address: str, prefix: str, client: httpx.Client, resolver: Resolver = resolve) -> Discovered:

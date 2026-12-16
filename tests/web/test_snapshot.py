@@ -135,3 +135,26 @@ def test_the_vps_reads_and_writes_nothing(config, tmp_path):
     before = sorted(p.name for p in tmp_path.rglob("*"))
     assert snapshot.main(["--config", str(config)]) == 0
     assert sorted(p.name for p in tmp_path.rglob("*")) == before
+
+
+def test_each_feed_is_shown_as_an_at_name_and_what_it_is(config, tmp_path):
+    (tmp_path / "sources" / "rss.md").write_text(
+        "## AI & science\nsubstack:yongzx\nhttps://www.vitalik.example/feed.xml\n"
+        "youtube:UCabcdefghijklmnopqrstuv\n\n// a comment\n", encoding="utf-8")
+    status = _status(config)
+    shown = [(f.handle, f.kind) for f in status.feeds]
+    assert shown == [("yongzx", "substack"), ("vitalik.example", "website"), ("UCabcdefghijklmnopqrstuv", "youtube")]
+    back, _ = from_json(to_json(status, MADE))  # the same on the laptop, from the VPS's snapshot
+    assert [(f.handle, f.kind) for f in back.feeds] == shown
+
+
+def test_yt_md_travels_too_and_a_vps_from_before_it_still_reads(config, tmp_path):
+    (tmp_path / "sources" / "yt.md").write_text("## ai\n@some_channel\n", encoding="utf-8")
+    status = _status(config)
+    assert [(f.handle, f.kind) for f in status.channels] == [("some_channel", "youtube")]
+    back, _ = from_json(to_json(status, MADE))
+    assert [(f.handle, f.line.group) for f in back.channels] == [("some_channel", "ai")]
+    older = json.loads(to_json(status, MADE))
+    del older["yt_list"], older["channels"]
+    back, _ = from_json(json.dumps(older))
+    assert back.channels == [] and back.yt_list.text == ""

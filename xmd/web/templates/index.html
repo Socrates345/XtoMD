@@ -90,7 +90,7 @@
   {% set ns2 = namespace(group=None) %}
   {% for f in s.feeds %}{% set line = f.line %}
     {% if line.group != ns2.group %}{% set ns2.group = line.group %}{% if line.group %}<li class="group">{{ line.group }}</li>{% endif %}{% endif %}
-    <li><span>{{ f.title or f.key }} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
+    <li><span>@{{ f.handle }} <span class="kind">{{ f.kind }}</span>{% if f.kind == "website" and f.title %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
   {% else %}
     <li class="dim">no feed yet</li>
@@ -107,6 +107,30 @@
   </form>
   <form method="post" action="/do/fetch-feeds"><input type="hidden" name="csrf" value="{{ csrf }}"><button {% if s.running %}disabled{% endif %}>Fetch feeds now</button></form>
   {% endif %}
+</section>
+
+<section class="card">
+  <h2>YouTube <span class="dim">channels, in sources/yt.md</span></h2>
+  <ul class="list">
+  {% set ns3 = namespace(group=None) %}
+  {% for f in s.channels %}{% set line = f.line %}
+    {% if line.group != ns3.group %}{% set ns3.group = line.group %}{% if line.group %}<li class="group">{{ line.group }}</li>{% endif %}{% endif %}
+    <li><span>@{{ f.handle }}{% if f.title and f.title != f.handle %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
+      {% if not remote %}<form method="post" action="/do/yt-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.yt_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
+  {% else %}
+    <li class="dim">no channel yet</li>
+  {% endfor %}
+  </ul>
+  {% if not remote %}
+  <form method="post" action="/do/yt-add" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.yt_list.sha }}">
+    <input name="channel" placeholder="@channel_name" maxlength="120" required>
+    <input name="group" placeholder="group (optional)" maxlength="40" list="yt-groups">
+    <datalist id="yt-groups">{% for g in s.yt_list.groups %}<option value="{{ g }}">{% endfor %}</datalist>
+    <button>Follow</button>
+  </form>
+  {% endif %}
+  <p class="dim">Its feed is found at the first fetch ("Fetch feeds now"); new videos join the brief's "New to read".</p>
 </section>
 
 <section class="card">

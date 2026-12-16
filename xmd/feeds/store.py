@@ -70,6 +70,8 @@ _MIGRATIONS = [
     CREATE INDEX entries_canonical ON entries (canonical_url);
     CREATE INDEX entries_pending ON entries (announced_at, baseline);
     """,
+    # rss.md may list a site's page: the feed found behind it at fetch time (run.py), asked instead from then on
+    "ALTER TABLE feeds ADD COLUMN found_url TEXT NOT NULL DEFAULT ''",
 ]
 
 
@@ -113,6 +115,12 @@ class FeedStore:
         with self._connect() as db:
             rows = db.execute(f"SELECT * FROM feeds WHERE url IN ({','.join('?' * len(urls))})", urls).fetchall()
         return [r for r in rows if not r["next_fetch_at"] or _when(r["next_fetch_at"]) <= now]
+
+    def found_feed(self, url: str, found_url: str) -> None:
+        """Record the feed found behind the page rss.md lists as `url` ("" to forget it). Its validators go: they
+        were the page's."""
+        with self._connect() as db:
+            db.execute("UPDATE feeds SET found_url = ?, etag = '', last_modified = '' WHERE url = ?", (found_url, url))
 
     def feed_rows(self) -> dict[str, sqlite3.Row]:
         with self._connect() as db:

@@ -1,3 +1,4 @@
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -149,3 +150,56 @@ def test_without_a_feed_list_nothing_happens_and_no_database_is_made(tmp_path):
     assert run.update(config, NOW).listed == 0
     assert run.announcement(config, PARIS).block == []
     assert not (tmp_path / "feeds.db").exists()
+
+
+def _listing(tmp_path, text):
+    (tmp_path / "sources").mkdir(exist_ok=True)
+    (tmp_path / "sources" / "rss.md").write_text(text, encoding="utf-8")
+    config = tmp_path / "sources.yaml"
+    config.write_text(f"storage: {tmp_path / 'xmd.db'}\n", encoding="utf-8")
+    return config
+
+
+def _html(body: bytes) -> httpx.Response:
+    return httpx.Response(200, content=body, headers={"content-type": "text/html; charset=utf-8"})
+
+
+def test_a_listed_sites_page_gets_its_feed_found_read_and_asked_instead_from_then_on(tmp_path):
+    config = _listing(tmp_path, "https://blog.example.org/\n")
+    web = Web()
+    web.add("blog.example.org", "/", _html(fixture("page.html")))
+    web.add("blog.example.org", "/feed.xml", feed(fixture("rss2.xml")))
+    with web.client() as client:
+        report = run.update(config, NOW, client, resolver)
+    assert report.failed == []
+    row = FeedStore(tmp_path / "feeds.db").feed_rows()["https://blog.example.org/"]
+    assert (row["found_url"], row["last_status"]) == ("https://blog.example.org/feed.xml", "ok")
+    assert (tmp_path / "sources" / "rss.md").read_text(encoding="utf-8") == "https://blog.example.org/\n"  # untouched
+    web.seen.clear()
+    with web.client() as client:
+        again = run.update(config, NOW + timedelta(minutes=30), client, resolver)
+    assert again.failed == [] and [r.url.path for r in web.seen] == ["/feed.xml"]  # the page is not asked again
+
+
+def test_a_page_with_no_feed_behind_it_fails_and_says_where_its_posts_may_be(tmp_path):
+    config = _listing(tmp_path, "https://www.example.com/\n")
+    web = Web()
+    web.add("www.example.com", "/", _html(fixture("page_index.html")))
+    with web.client() as client:
+        report = run.update(config, NOW, client, resolver)
+    assert len(report.failed) == 1 and "no feed found behind it" in report.failed[0]
+    row = FeedStore(tmp_path / "feeds.db").feed_rows()["https://www.example.com/"]
+    assert row["found_url"] == "" and row["last_status"] == "error"
+
+
+def test_a_database_made_before_the_found_feed_column_is_brought_up_to_date(tmp_path):
+    import sqlite3
+
+    from xmd.feeds.store import _MIGRATIONS
+
+    with closing(sqlite3.connect(tmp_path / "feeds.db")) as db:
+        db.executescript(f"{_MIGRATIONS[0]}; PRAGMA user_version = 1;")
+        db.execute("INSERT INTO feeds (url, listed_at) VALUES ('https://blog.example.org/feed', '2026-12-09')")
+        db.commit()
+    rows = FeedStore(tmp_path / "feeds.db").feed_rows()
+    assert rows["https://blog.example.org/feed"]["found_url"] == ""

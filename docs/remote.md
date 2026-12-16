@@ -236,7 +236,7 @@ The gate holds only if the phone's Obsidian runs nothing from note content (no D
 | Venice | The export: the posts of the accounts you follow, handles included, and the machine's IP | By its own account no prompt and no reply ("private" models: zero retention, by contract); metadata such as IP, time and token counts |
 | ntfy.sh | The topic's name, each notification's text (a brief's file name, or a failed run's exit code) and the VPS's IP | The notifications, for some hours, so that a phone that was offline still gets them |
 | Each feed's site | The VPS's IP, that something calls itself `XtoMD-feeds` and asks for its feed, as any feed reader does | Their own logs |
-| The VPS host | Whatever is on the disk: `sources.yaml` (keys), `sources/x.md` and `sources/rss.md` (what you follow), `xmd.db`, `feeds.db`, the briefs | Until you delete it |
+| The VPS host | Whatever is on the disk: `sources.yaml` (keys), `sources/x.md`, `sources/rss.md` and `sources/yt.md` (what you follow), `xmd.db`, `feeds.db`, the briefs | Until you delete it |
 | The phone | The briefs; when it runs alone, also the keys and the follow list, in Termux's private storage | Until you delete it |
 | The laptop's page (`xmd serve`) | The VPS's follow lists, last fetch and its problems, feed states, newest brief's name, next run, and whether each key is set (never a key), over SSH | In memory, until the page stops |
 
@@ -272,7 +272,7 @@ All of it is inert on the laptop, where none of the `XMD_LLM_*` variables is set
 - **Change the hour:** edit `OnCalendar=` in `/etc/systemd/system/xmd-brief.timer`, then `systemctl daemon-reload`.
 - **Change what the timer makes:** edit `ExecStart=` in `xmd-brief.service` (for example `brief.sh 24h 15`), then `systemctl daemon-reload`.
 - **Update the code:** see [Updating the code](#updating-the-code) below.
-- **Change the follow list:** edit `sources/x.md` or `sources/rss.md` on the machine that makes the briefs, or tap `open-settings-ui`. The laptop's copies and the VPS's are separate files.
+- **Change the follow list:** edit `sources/x.md`, `sources/rss.md` or `sources/yt.md` on the machine that makes the briefs, or tap `open-settings-ui`. The laptop's copies and the VPS's are separate files.
 - **See the last fetch and the next brief:** `open-settings-ui`, which also has **Run now**; on the laptop, `xmd serve` once [step 3.7](remote-setup.md#37-the-laptops-view-of-the-vps) is done (read-only).
 - **Revoke the phone:** delete its line from `/home/xmd/.ssh/authorized_keys`.
 - **Move to another VPS:** set up the new one, then copy `sources.yaml`, `sources/`, `.env` and, if you want its history, `xmd.db` and `feeds.db` (without it, each feed starts again with only its last 24 hours).

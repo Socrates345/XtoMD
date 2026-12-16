@@ -21,7 +21,7 @@ from .sources_edit import Listing
 from .status import KEYS, FeedState, Status, read_status
 
 VERSION = 1
-MAX_LIST = 512 * 1024  # characters of x.md or rss.md
+MAX_LIST = 512 * 1024  # characters of x.md, rss.md or yt.md
 MAX_FIELD = 2000  # characters of any other string
 MAX_ITEMS = 5000  # feeds, problems, warnings
 
@@ -34,6 +34,11 @@ def _listing(listing: Listing) -> dict:
     return {"text": listing.text, "newline": listing.newline, "bom": listing.bom, "sha": listing.sha}
 
 
+def _feeds(states: list[FeedState]) -> list[dict]:
+    return [{"index": f.line.index, "key": f.key, "url": f.url, "title": f.title, "ok": f.ok, "state": f.state,
+             "moved_to": f.moved_to} for f in states]
+
+
 def to_json(status: Status, made_at: datetime | None = None) -> str:
     made_at = made_at or datetime.now().astimezone()
     report = status.x_report
@@ -42,8 +47,9 @@ def to_json(status: Status, made_at: datetime | None = None) -> str:
         "made_at": made_at.isoformat(timespec="seconds"),
         "x_list": _listing(status.x_list),
         "feed_list": _listing(status.feed_list),
-        "feeds": [{"index": f.line.index, "key": f.key, "url": f.url, "title": f.title, "ok": f.ok, "state": f.state,
-                   "moved_to": f.moved_to} for f in status.feeds],
+        "feeds": _feeds(status.feeds),
+        "yt_list": _listing(status.yt_list),
+        "channels": _feeds(status.channels),
         "x_fetched_at": status.x_fetched_at,
         "x_report": json.loads(report.to_json()) if report else None,
         "brief_name": status.brief_name,
@@ -112,6 +118,20 @@ def _read_report(raw: object) -> FetchReport | None:
     return report
 
 
+def _read_feeds(raw: object, name: str, listing: Listing) -> list[FeedState]:
+    lines = {line.index: line for line in listing.lines}
+    states = []
+    for feed in _list(raw, name):
+        feed = _dict(feed, name)
+        index = feed.get("index")
+        ok = feed.get("ok")
+        if not isinstance(index, int) or index not in lines or not (ok is None or isinstance(ok, bool)):
+            raise SnapshotError(f"the VPS sent something unreadable ({name})")
+        states.append(FeedState(lines[index], _str(feed, "key"), _str(feed, "url"), _str(feed, "title"), ok,
+                                _str(feed, "state"), _str(feed, "moved_to")))
+    return states
+
+
 def from_json(text: str) -> tuple[Status, datetime]:
     """The Status the VPS sent, and when it made it; SnapshotError for anything that is not exactly that."""
     try:
@@ -125,17 +145,12 @@ def from_json(text: str) -> tuple[Status, datetime]:
         made_at = datetime.fromisoformat(_str(raw, "made_at", 40))
     except ValueError:
         raise SnapshotError("the VPS sent something unreadable (made_at)") from None
+    no_list = {"text": "", "newline": "\n", "bom": False, "sha": ""}  # a VPS from before yt.md sends none
     status = Status(x_list=_read_listing(raw.get("x_list"), "x_list", "x.md"),
-                    feed_list=_read_listing(raw.get("feed_list"), "feed_list", "rss.md"))
-    lines = {line.index: line for line in status.feed_list.lines}
-    for feed in _list(raw.get("feeds"), "feeds"):
-        feed = _dict(feed, "feeds")
-        index = feed.get("index")
-        ok = feed.get("ok")
-        if not isinstance(index, int) or index not in lines or not (ok is None or isinstance(ok, bool)):
-            raise SnapshotError("the VPS sent something unreadable (feeds)")
-        status.feeds.append(FeedState(lines[index], _str(feed, "key"), _str(feed, "url"), _str(feed, "title"), ok,
-                                      _str(feed, "state"), _str(feed, "moved_to")))
+                    feed_list=_read_listing(raw.get("feed_list"), "feed_list", "rss.md"),
+                    yt_list=_read_listing(raw.get("yt_list", no_list), "yt_list", "yt.md"))
+    status.feeds = _read_feeds(raw.get("feeds"), "feeds", status.feed_list)
+    status.channels = _read_feeds(raw.get("channels", []), "channels", status.yt_list)
     status.x_report = _read_report(raw.get("x_report"))
     for name in ("x_fetched_at", "brief_name", "brief_at", "brief_size", "next_run"):
         setattr(status, name, _str(raw, name))

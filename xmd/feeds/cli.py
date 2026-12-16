@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ..core import listfile
 from ..core.locks import Busy, brief_lock
-from .config import FeedPaths, feed_paths, read_feed_list
+from .config import FeedPaths, feed_paths, read_feeds
 from .discover import NoFeed, discover, watch_page
 from .page import check_prefix
 from .fetch import new_client
@@ -40,9 +40,9 @@ def add_parser(sub) -> None:
 
 
 def _list(paths: FeedPaths) -> int:
-    feeds = read_feed_list(paths.feed_list)
+    feeds = read_feeds(paths)
     if not feeds:
-        print(f"no feeds: list them in {paths.feed_list} (docs/usage.md#feeds)")
+        print(f"no feeds: list them in {paths.feed_list} or {paths.yt_list} (docs/usage.md#feeds)")
         return 0
     rows = FeedStore(paths.db).feed_rows() if paths.db.exists() else {}
     for feed in feeds:
@@ -56,7 +56,8 @@ def _list(paths: FeedPaths) -> int:
             state = f"ok {row['last_fetch_at']}" + (" (unchanged)" if row["last_status"] == "not-modified" else "")
         extra = f" [{feed.group}]" if feed.group else ""
         moved = f"\n    moved to {row['moved_to']}: update rss.md" if row and row["moved_to"] else ""
-        print(f"{name}{extra}\n    {feed.url}\n    {state}{moved}")
+        found = f"\n    a web page: its feed {row['found_url']} is read" if row and row["found_url"] else ""
+        print(f"{name}{extra}\n    {feed.url}\n    {state}{found}{moved}")
     return 0
 
 
@@ -98,8 +99,8 @@ def _add(args, paths: FeedPaths) -> int:
     print(f"{found.title or 'untitled feed'}\n    {found.url}" + (f"  (page, posts under {found.page})" if found.page else ""))
     for title in found.latest:
         print(f"    - {title}")
-    if found.url in {f.url for f in read_feed_list(paths.feed_list)}:
-        print("already in rss.md")
+    if found.url in {f.url for f in read_feeds(paths)}:
+        print("already listed")
         return 0
     name = " ".join(args.name.translate(str.maketrans("|/#\"", "    ")).split())
     line = found.url + (f" | page:{found.page}" if found.page else "") + (f" | name:{name}" if name else "")
@@ -122,7 +123,7 @@ def _add(args, paths: FeedPaths) -> int:
 
 def _import(args, paths: FeedPaths) -> int:
     try:
-        lines = opml_lines(args.file.read_bytes(), {f.url for f in read_feed_list(paths.feed_list)})
+        lines = opml_lines(args.file.read_bytes(), {f.url for f in read_feeds(paths)})
     except (OSError, ValueError, SyntaxError) as exc:  # defusedxml's refusals are ValueErrors; bad XML a SyntaxError
         print(f"{args.file}: not a readable OPML file ({type(exc).__name__})", file=sys.stderr)
         return 1
