@@ -5,6 +5,7 @@ The same grammar as sources/x.md (xmd/core/config.py), with a feed's address whe
     // a comment
     substack:example                         // https://example.substack.com/feed
     https://blog.example.org/feed | name:Example Blog
+    https://news.example.org/rss | recap:on  // its new posts on one line, titles alone
 
     ## economics | readlater:off
     https://example.com/rss.xml | priority:high
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from ..core.config import (_QUOTES, HIDE, NAME, ONLY, PAGE, PRIORITY, READLATER, _read_fields, _split,
+from ..core.config import (_QUOTES, HIDE, NAME, ONLY, PAGE, PRIORITY, READLATER, RECAP, _read_fields, _split,
                            read_digest_dir, read_sources_dir, read_storage)
 from ..core.urls import web_link
 
@@ -43,7 +44,7 @@ LABEL = "sources/rss.md"
 YT_LIST_NAME = "yt.md"
 YT_LABEL = "sources/yt.md"
 DB_NAME = "feeds.db"
-_FEED_VARIABLES = (NAME, PRIORITY, READLATER, ONLY, HIDE, PAGE)
+_FEED_VARIABLES = (NAME, PRIORITY, READLATER, RECAP, ONLY, HIDE, PAGE)
 _GROUP_VARIABLES = (READLATER, ONLY, HIDE)
 _YT_VARIABLES = (NAME, PRIORITY, READLATER, ONLY, HIDE)  # no `page:`: a channel always has its feed
 _SUBSTACK = re.compile(r"substack:\s*([a-z0-9][a-z0-9-]{0,62})", re.I)
@@ -60,7 +61,8 @@ class Feed:
     name: str = ""  # `name:`; "" = the feed's own title, once fetched
     group: str = ""  # from a `## group` header, lowercased; "" = none
     priority: bool = False  # `priority:high`: its new posts are listed first in their group
-    readlater: bool = True  # `readlater:off`, its own or its group's: announced in the brief, not added to Read later
+    readlater: bool = True  # `readlater:off`, its own or its group's: listed in the brief without a box to tick
+    recap: bool = False  # `recap:on` (rss.md only): its new posts on one line, titles alone
     only: tuple[str, ...] = ()  # keep only the posts whose title or subtitle has one of these keywords
     hide: tuple[str, ...] = ()  # drop the posts whose title or subtitle has one of these keywords
     platform: str = ""  # "substack" | "youtube" when the address says so; "" = found out at fetch time
@@ -157,6 +159,7 @@ def read_feed_list(path: Path, youtube: bool = False) -> list[Feed]:
         feeds.append(Feed(
             url=url, name=said.get(NAME, ""), group=group, priority=said.get(PRIORITY, False),
             readlater=said.get(READLATER, of_group.get(READLATER, True)),
+            recap=said.get(RECAP, False),
             only=of_group.get(ONLY, ()) + said.get(ONLY, ()), hide=of_group.get(HIDE, ()) + said.get(HIDE, ()),
             platform=platform_of(url), page=said.get(PAGE, ""),
         ))

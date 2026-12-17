@@ -30,7 +30,6 @@ if [[ $# -eq 2 ]]; then
 fi
 
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
-. "$repo/deploy/readlater.sh"
 cd "$repo"
 if [[ ! -x "$python" ]]; then
     echo "no $python: make the virtual environment first (docs/remote-setup.md)" >&2
@@ -58,8 +57,8 @@ if ! flock -w "$lock_wait" 9; then
 fi
 
 shopt -s nullglob
-declare -A before=()  # the briefs (and Read later fragments) already there: a brief never replaces another, so
-for brief in "$digests"/*-brief*.md "$digests"/.readlater/*-readlater*.md; do  # what is new is this run's
+declare -A before=()  # the briefs already there: a brief never replaces another, so
+for brief in "$digests"/*-brief*.md; do  # what is new is this run's
     before["$brief"]=1
 done
 
@@ -73,10 +72,6 @@ new=()  # the briefs this run wrote: none when there was nothing new, or the run
 for brief in "$digests"/*-brief*.md; do
     [[ -n "${before[$brief]:-}" ]] || new+=("$brief")
 done
-fragments=()  # the Read later fragments it wrote for them (xmd/feeds/briefs.py: only when a feed had news)
-for fragment in "$digests"/.readlater/*-readlater*.md; do
-    [[ -n "${before[$fragment]:-}" ]] || fragments+=("$fragment")
-done
 
 # the phone on its own: put the brief where the Files app, or the vault, can see it
 if [[ -n "${XMD_BRIEF_DEST:-}" ]]; then
@@ -84,14 +79,6 @@ if [[ -n "${XMD_BRIEF_DEST:-}" ]]; then
     for brief in "${new[@]}"; do
         cp "$brief" "$XMD_BRIEF_DEST/"
         echo "copied $(basename "$brief") to $XMD_BRIEF_DEST"
-    done
-    for fragment in "${fragments[@]}"; do  # to the one file of their kind there
-        if readlater_merge "$fragment" "$XMD_BRIEF_DEST"; then
-            echo "added $merged_count link(s) to $merged_into in $XMD_BRIEF_DEST"
-        else
-            cp "$fragment" "$XMD_BRIEF_DEST/"
-            echo "copied $(basename "$fragment") to $XMD_BRIEF_DEST"
-        fi
     done
 fi
 
@@ -105,8 +92,7 @@ notify() {  # notify TITLE TAG MESSAGE
         || echo "the notification could not be sent (XMD_NOTIFY_URL in .env)" >&2
 }
 names="$(printf '%s\n' "${new[@]##*/}")"
-# and how many feed posts and videos, counts only: the feeds and YouTube briefs' headings say how many are new, a
-# fragment has a task a line
+# and how many feed posts and videos, counts only: the feeds and YouTube briefs' headings say how many are new
 count() {  # the number after the first "## <heading> — " in the new briefs
     local brief n total=0
     for brief in "${new[@]}"; do
@@ -117,16 +103,12 @@ count() {  # the number after the first "## <heading> — " in the new briefs
 }
 to_read="$(count '📰 New to read')"
 to_watch="$(count '📺 New to watch')"
-queued=0
-for fragment in "${fragments[@]}"; do
-    queued=$((queued + $(grep -c -E '^- \[ \] ' -- "$fragment" || true)))
-done
 said=()
 [[ "$to_read" -gt 0 ]] && said+=("📰 $to_read new to read")
 [[ "$to_watch" -gt 0 ]] && said+=("📺 $to_watch new to watch")
 if [[ ${#said[@]} -gt 0 ]]; then
     line="${said[0]}"
-    for part in "${said[@]:1}" "$queued for Read later"; do
+    for part in "${said[@]:1}"; do
         line+=" · $part"
     done
     names+=$'\n'"$line"
@@ -144,9 +126,6 @@ fi
 # `xmd fetch` prunes those itself, see KEEP_DAYS in xmd/core/store.py and EXPORT_KEEP_DAYS in xmd/cli.py)
 if [[ "${XMD_KEEP_DAYS:-}" =~ ^[0-9]+$ ]]; then
     find "$digests" -maxdepth 1 -type f -name '*.md' -mtime +"$XMD_KEEP_DAYS" -delete
-    if [[ -d "$digests/.readlater" ]]; then
-        find "$digests/.readlater" -maxdepth 1 -type f -name '*-readlater*.md' -mtime +"$XMD_KEEP_DAYS" -delete
-    fi
 fi
 
 exit "$code"

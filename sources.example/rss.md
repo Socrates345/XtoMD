@@ -1,5 +1,5 @@
 // The feeds you follow: Substack, blogs, any RSS or Atom feed, YouTube channels. One per line, as in x.md.
-// Their new posts go to the daily feeds brief ("New to read") and are queued in Read later.md (docs/usage.md#feeds).
+// Their new posts go to the daily feeds brief ("New to read") (docs/usage.md#feeds).
 // Every line here is a comment: take the "//" off a line to follow that feed, or add your own.
 //
 // A feed is:
@@ -12,13 +12,15 @@
 // After a feed:
 //   name:Example Econ       credited instead of the feed's own title
 //   priority:high           its new posts come first in their group
-//   readlater:off           listed in the brief, not added to Read later
+//   readlater:off           listed in the brief without a box to tick
+//   recap:on                all its new posts on one line: titles as links, no box, no summary
 //   only:a, b               keeps only the posts whose title or subtitle has one of these keywords
 //   hide:a, b               drops the posts whose title or subtitle has one of these keywords
 // After a "## group" header: readlater, only and hide, for every feed of the group.
 
 // substack:example | name:Example Econ
 // https://blog.example.org/feed.xml
+// https://news.example.org/rss | name:Example News | recap:on
 
 // ## videos | readlater:off
 // youtube:UCxxxxxxxxxxxxxxxxxxxxxx

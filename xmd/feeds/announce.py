@@ -1,34 +1,33 @@
-"""What a feeds or YouTube brief says (xmd/feeds/briefs.py): its "New to read" (or "New to watch") block, and the
-Read later fragment beside it.
+"""What a feeds or YouTube brief says (xmd/feeds/briefs.py): its "New to read" (or "New to watch") block, a list of
+tasks to tick once read or watched.
 
-Both are written from anyone's text, so both go through the same two filters. Escaping (xmd/digest/render.py): a
-title can't open a link, a tag or a heading. The vault gate (xmd/core/gate.py): a title, subtitle or name holding one
-of its patterns is withheld, because one such word would get the whole brief quarantined; a link holding one is not
-written at all. Nothing is disguised to get past the gate.
+It is written from anyone's text, so it goes through two filters. Escaping (xmd/digest/render.py): a title can't open
+a link, a tag or a heading. The vault gate (xmd/core/gate.py): a title, subtitle or name holding one of its patterns
+is withheld, because one such word would get the whole brief quarantined; a link holding one is not written at all.
+Nothing is disguised to get past the gate.
 
-Block, one line per post, grouped as rss.md groups them (priority feeds first in each group):
+Block, one task per post, grouped as rss.md groups them (priority feeds first in each group):
 
     ## 📰 New to read — 2
-    - [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move…
-    - [Release 2.0](https://blog.example.org/release-2) — Example Blog
+    - [ ] [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move…
+    - [ ] [Release 2.0](https://blog.example.org/release-2) — Example Blog
 
-A YouTube channel's video has its thumbnail under its line (the block only, never the fragment):
+A YouTube channel's video has its thumbnail under its line:
 
-    - [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel
+    - [ ] [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel · What it is about…
       ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
 
-Fragment (`<brief>-readlater.md`), one task per post, which the phone's gate appends to Read later.md:
+A feed or group marked `readlater:off` has its posts listed without a box. One marked
+`recap:on` (a feed's own line in rss.md) has them all on one line, titles alone:
 
-    - [ ] [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · 2026-12-09
+    - Example News: [First title](https://news.example.org/1) · [Second title](https://news.example.org/2)
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
 from urllib.parse import unquote, urlsplit
-from zoneinfo import ZoneInfo
 
 from ..core.gate import blocked
 from ..core.urls import md_target, web_link
@@ -37,9 +36,7 @@ from ..ingest.filters import mentions
 from .config import Feed, platform_of
 
 HEADING = "## 📰 New to read"  # the feeds brief's block (deploy/brief.sh counts its posts from it)
-PER_FEED = 10  # lines one feed may take in the block; the rest are counted ("… and 4 more"), and still queued
-IN_BLOCK = 100  # lines the block may take in all
-IN_FRAGMENT = 300  # tasks one fragment may carry
+IN_BLOCK = 300  # posts one brief may list; the rest are not marked as said, so the next brief has them
 WITHHELD = "title withheld (blocked pattern)"
 _VIDEO = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/)|youtu\.be/)"
                     r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
@@ -48,10 +45,8 @@ _VIDEO = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&
 @dataclass
 class Announcement:
     block: list[str] = field(default_factory=list)  # markdown lines for the top of the brief ([] = nothing to say)
-    fragment: list[str] = field(default_factory=list)  # Read later tasks ([] = no fragment)
     announced: list[int] = field(default_factory=list)  # entry ids to mark once the brief is written
-    queued: list[int] = field(default_factory=list)  # entry ids the fragment carries
-    shown: int = 0  # posts the block lists or counts
+    shown: int = 0  # posts the block lists
     sources: int = 0  # feeds (or channels) those posts come from
 
 
@@ -89,11 +84,6 @@ def _subtitle(text: str) -> str:
     return "" if not text or blocked(text) else _inline(text, 0)
 
 
-def _date(row, tz: ZoneInfo) -> str:
-    when = row["published"] or row["first_seen"]
-    return datetime.fromisoformat(when).astimezone(tz).date().isoformat()
-
-
 def _problems(feeds: list[Feed], rows: dict) -> list[str]:
     """One line on the feeds whose last fetch failed or that moved: names and our own words only."""
     failing, moved, waiting = [], [], 0
@@ -119,8 +109,8 @@ def _problems(feeds: list[Feed], rows: dict) -> list[str]:
     return [f"*Feeds {' · '.join(said)}*"] if said else []
 
 
-def prepare(pending: list, feeds: list[Feed], feed_rows: dict, tz: ZoneInfo, heading: str = HEADING) -> Announcement:
-    """The block (under `heading`) and the fragment for the posts in `pending` (FeedStore.pending()) of `feeds`.
+def prepare(pending: list, feeds: list[Feed], feed_rows: dict, heading: str = HEADING) -> Announcement:
+    """The block (under `heading`) for the posts in `pending` (FeedStore.pending()) of `feeds`.
     A post of a feed not in `feeds` waits: one no longer listed is announced if it comes back, forgotten otherwise;
     one of the other brief's kind (briefs.py gives each its own feeds) is left to that brief."""
     out = Announcement()
@@ -142,39 +132,46 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, tz: ZoneInfo, hea
         picked.setdefault(feed.url, []).append(row)
 
     lines: list[str] = []
+    waiting: set[int] = set()  # past IN_BLOCK: left to the next brief
     for group in groups:
         in_group = [f for f in feeds if f.group == group and f.url in picked]
         in_group.sort(key=lambda f: (not f.priority, order[f.url]))
         group_lines: list[str] = []
         for feed in in_group:
-            rows = picked[feed.url]
+            room = max(0, IN_BLOCK - out.shown)
+            rows = picked[feed.url][:room]
+            waiting.update(row["id"] for row in picked[feed.url][room:])
+            if not rows:
+                continue
             source = _source(feed, rows[0]["feed_title"], feed.url)
-            listed = 0
+            box = "[ ] " if feed.readlater else ""
+            titles: list[str] = []  # of a `recap:on` feed
             for row in rows:
                 link = web_link(row["url"]) if row["url"] and not blocked(row["url"]) else None
                 title = _title(row["title"])
                 subtitle = _subtitle(row["subtitle"])
-                if listed < PER_FEED and len(lines) + len(group_lines) < IN_BLOCK:
-                    head = f"[{title}]({md_target(link)})" if link else f"{title} (link withheld)"
-                    line = f"- {head} — {source}" + (f" · {subtitle}" if subtitle else "")
-                    if not blocked(line):  # a last look, in case escaping ever produced a pattern
-                        picture = _thumbnail(link) if link and platform_of(feed.url) == "youtube" else ""
-                        group_lines.append(line + (f"\n  ![]({picture})" if picture else ""))  # one item: one post
-                        listed += 1
-                if feed.readlater and link and title != WITHHELD and len(out.fragment) < IN_FRAGMENT:
-                    task = f"- [ ] [{title}]({md_target(link)}) — {source} · {_date(row, tz)}"
-                    if not blocked(task):
-                        out.fragment.append(task)
-                        out.queued.append(row["id"])
+                head = f"[{title}]({md_target(link)})" if link else f"{title} (link withheld)"
+                if feed.recap:
+                    titles.append(head)
+                    continue
+                line = f"- {box}{head} — {source}" + (f" · {subtitle}" if subtitle else "")
+                if blocked(line):  # a last look, in case escaping ever produced a pattern
+                    group_lines.append(f"- {box}{WITHHELD} — {source}")
+                    continue
+                picture = _thumbnail(link) if link and platform_of(feed.url) == "youtube" else ""
+                group_lines.append(line + (f"\n  ![]({picture})" if picture else ""))  # one item: one post
+            if titles:
+                line = f"- {source}: {' · '.join(titles)}"
+                group_lines.append(f"- {source}: {WITHHELD}" if blocked(line) else line)
             out.shown += len(rows)
             out.sources += 1
-            if len(rows) > listed:
-                group_lines.append(f"- … and {len(rows) - listed} more from {source}"
-                                   + (" (in Read later)" if feed.readlater else ""))
         if group_lines:
             if group:
                 lines.append(f"**{_inline(group, 80)}**")
             lines += group_lines
+    if waiting:
+        lines.append(f"- … and {len(waiting)} more, in the next brief")
+        out.announced = [i for i in out.announced if i not in waiting]
     problems = _problems(feeds, feed_rows)
     if out.shown or problems:
         out.block = [f"{heading} — {out.shown}" if out.shown else f"{heading} — nothing new", ""] + lines

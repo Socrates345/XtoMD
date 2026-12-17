@@ -1,6 +1,6 @@
 # Read later
 
-Saved X posts and web pages you won't get round to reading: put their links in a file, run one command, read one `summary.md`. The file can be the vault's `Read later.md`, where each daily brief queues the new posts of the feeds you follow.
+Saved X posts and web pages you won't get round to reading: put their links in a file, run one command, read one `summary.md`. The file can be a note you keep in the vault, `Read later.md` say.
 
 Each x.com link is looked up on tweetapi.com with the brief's own key and recognised as one of four kinds. Any other link is a web page, read with [Defuddle](https://github.com/kepano/defuddle), the extractor inside Obsidian Web Clipper: it keeps the page's main text and leaves out the menus, sidebars, ads and comments. Each one is summarized on its own by the hosted model the `XMD_LLM_*` settings name (Venice, as on the VPS). Before the model is called, the run says about what it will cost and what your key can still spend, and waits for Enter. The brief's code is only imported here, never changed.
 
@@ -27,7 +27,7 @@ Once, on the laptop:
    ```
 
    This puts Defuddle, at the version `package.json` pins, in `readlater\node_modules`, which git ignores. A file with web links stops before any call when either is missing, and says which. A file with only x.com links needs neither. To move to a newer Defuddle, change its version in `package.json` and run `npm install` again.
-4. **Your list.** To work from the vault's `Read later.md` (where the brief's feed posts are queued, [docs/usage.md](../docs/usage.md#feeds)), name it in `.env`: `XMD_READLATER_FILE="<VAULT>\Read later.md"`. Otherwise nothing to do: the first run makes `readlater\links.md` and asks you to paste your links in it. readlater never makes, edits or empties `Read later.md`; a missing one is an error.
+4. **Your list.** To work from the vault's `Read later.md` (a note you fill yourself), name it in `.env`: `XMD_READLATER_FILE="<VAULT>\Read later.md"`. Otherwise nothing to do: the first run makes `readlater\links.md` and asks you to paste your links in it. readlater never makes, edits or empties `Read later.md`; a missing one is an error.
 
 ## Use
 

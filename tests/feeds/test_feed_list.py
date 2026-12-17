@@ -94,3 +94,12 @@ def test_yt_md_reads_like_rss_md_and_both_lists_make_one(tmp_path, caplog):
     said = caplog.text
     assert "in sources/rss.md too" in said and "'https://blog.example.org/feed' is not a YouTube channel" in said
     assert "sources/yt.md: unknown option 'page:/x/'" in said
+
+
+def test_recap_is_for_a_feeds_own_line_in_rss_md_only(tmp_path, caplog):
+    rss, yt = tmp_path / "rss.md", tmp_path / "yt.md"
+    rss.write_text("## news | recap:on\nhttps://a.example/rss | recap:on\nhttps://b.example/rss\n", encoding="utf-8")
+    yt.write_text("@example_channel | recap:on\n", encoding="utf-8")
+    assert [f.recap for f in read_feed_list(rss)] == [True, False]
+    assert "unknown option 'recap:on' on group 'news'" in caplog.text
+    assert [f.recap for f in read_feed_list(yt, youtube=True)] == [False]

@@ -6,7 +6,7 @@
 # sshd then runs this script whatever the phone asked for, and hands it the request in SSH_ORIGINAL_COMMAND:
 #
 #   ssh xmd-vps run 24h       make a brief now (brief.sh's arguments: 24h|since [PERCENT])
-#   ssh xmd-vps pull          the briefs (and Read later fragments) written in the last day, as a tar stream
+#   ssh xmd-vps pull          the briefs written in the last day, as a tar stream
 #   ssh xmd-vps pull 7        ... in the last 7 days
 #
 # Anything else is refused, so a lost phone can start a brief and read briefs, and that is all. The request is
@@ -54,13 +54,7 @@ case "${words[0]:-}" in
         digests="$(digests_dir)"
         cd "$repo"
         cd "$digests"
-        # the Read later fragments too, under their plain names (those of before .readlater/ are beside the briefs)
-        {
-            find . -maxdepth 1 -type f \( -name '*-brief*.md' -o -name '*-readlater*.md' \) -mtime -"$days" -printf '%f\0'
-            if [[ -d .readlater ]]; then
-                find .readlater -maxdepth 1 -type f -name '*-readlater*.md' -mtime -"$days" -printf '%p\0'
-            fi
-        } | tar -cf - --null --transform='s,^\.readlater/,,' -T -
+        find . -maxdepth 1 -type f -name '*-brief*.md' -mtime -"$days" -printf '%f\0' | tar -cf - --null -T -
         ;;
     *)
         refuse

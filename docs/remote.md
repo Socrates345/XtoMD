@@ -31,8 +31,8 @@ scripts/make_brief.py                                          _sync_playground/
    |- digest                                                         v   (scan, then Enter)
    |                                                           _sync_playground/2_verified (synced)
    |- summarize   -->  Venice
-   '- assemble    -->  digests/DATE-HOUR-24h-X-brief.md      _sync_playground/2_verified/Read later.md
-                       (and .readlater/, the feeds' links)       (the readlater files' tasks, appended)
+   '- assemble    -->  digests/DATE-HOUR-24h-X-brief.md
+                       (and the feeds and YouTube briefs)
 deploy/brief.sh: notify  --- HTTPS --->  ntfy.sh  ---------->  ntfy app: "brief ready"
 deploy/vps/ui-entry.sh  <--- SSH tunnel to 127.0.0.1:8787 ---  button: open-settings-ui (browser)
 ```
@@ -52,9 +52,9 @@ deploy/vps/ui-entry.sh  <--- SSH tunnel to 127.0.0.1:8787 ---  button: open-sett
 2. reads `.env` at the repo root;
 3. takes a lock, so the timer and a run asked for from the phone never overlap;
 4. runs `scripts/make_brief.py`, which checks the model answers **before** fetching, then fetches, digests, summarizes and assembles, exactly as on the laptop;
-5. on the phone, copies the new briefs (X, feeds, YouTube) to `XMD_BRIEF_DEST`, and adds the feeds' new links to the readlater files there;
+5. on the phone, copies the new briefs (X, feeds, YouTube) to `XMD_BRIEF_DEST`;
 6. if `XMD_NOTIFY_URL` is set, sends the notification ([Notifications](#notifications));
-7. if `XMD_KEEP_DAYS` is set, deletes old briefs, digests and readlater links (old exports and runs were already deleted by the fetch).
+7. if `XMD_KEEP_DAYS` is set, deletes old briefs and digests (old exports and runs were already deleted by the fetch).
 
 | Exit code | Meaning |
 | --- | --- |
@@ -71,7 +71,7 @@ With `XMD_NOTIFY_URL` set in the VPS's `.env`, `brief.sh` ends each run by sendi
 
 | The run | Notification |
 | --- | --- |
-| Wrote a brief | **XtoMD: brief ready**, the briefs' file names and, when the feeds had news, a line of counts: `📰 3 new to read · 📺 2 new to watch · 2 for Read later` |
+| Wrote a brief | **XtoMD: brief ready**, the briefs' file names and, when the feeds had news, a line of counts: `📰 3 new to read · 📺 2 new to watch` |
 | Wrote a brief, but some chunks failed (exit 1) | **XtoMD: brief ready, some posts not summarized**, and the file name |
 | Ended without a brief (any other exit code but 0) | **XtoMD: no brief, the run failed**, and the exit code |
 | Had nothing new in the window, or found another brief being made (exit 75) | None |
@@ -96,7 +96,6 @@ Each machine has its own `xmd.db`, so its own since-run cursor and its own 14 da
 | --- | --- |
 | `deploy/brief.sh` | The entry point described above (VPS and phone) |
 | `deploy/common.sh` | Shared by the scripts: where the repo, its Python and its digest folder are |
-| `deploy/readlater.sh` | Shared by the phone's scripts: adds a run's links to `feeds-readlater.md` or `youtube-readlater.md` |
 | `deploy/env.example` | Template for `.env` on a machine that makes briefs: the VPS, or the phone alone |
 | `deploy/vps/xmd-brief.service`, `xmd-brief.timer` | The daily run, as systemd units |
 | `deploy/vps/ssh-entry.sh` | The only thing the phone's SSH key can run on the VPS |
@@ -198,7 +197,7 @@ bash deploy/termux/phone.sh 24h 30       # ... cut to 30% of the whole day
 | `generate-last-24h-brief` | `vps.sh run 24h` |
 | `generate-last-24h-brief-keep30` | `vps.sh run 24h 30` |
 | `generate-since-last-brief` | `vps.sh run since`: what is new since the last brief the VPS made |
-| `verify-downloaded-briefs` | `verify.sh`: scans the downloaded briefs, then on Enter moves them on and adds new feed posts to `Read later.md` (see [Into the vault](#into-the-vault)) |
+| `verify-downloaded-briefs` | `verify.sh`: scans the downloaded briefs, then on Enter moves them on (see [Into the vault](#into-the-vault)) |
 | `open-settings-ui` | `ui.sh`: the settings page, in the browser, while the session stays open (see [The settings page](#the-settings-page)) |
 
 **On the VPS, as root:**
@@ -219,7 +218,7 @@ The phone can download briefs straight into the Obsidian vault, through the same
 - **Settings**, in the phone's `.env` (`deploy/termux/env.example` has them commented out): `XMD_BRIEF_DEST` the vault's `1_unverified`, `XMD_BRIEF_VERIFIED` its `2_verified`, `XMD_BRIEF_REJECTED` its `.trash`. The paths start with `$HOME/storage/shared/`, followed by the vault's folder as the Files app shows it.
 - **`verify-downloaded-briefs`** (`deploy/termux/verify.sh`) checks every file in `1_unverified` as `promote.ps1` does: a `.md` file of at most 5 MB, with none of `<%`, `dataviewjs`, `$=`, `<script`, `<iframe`, `<object`, `<embed`, `javascript:`, `obsidian://`, `file:///` (literal, any case). It prints the report (each failure with its line and pattern), then waits: **Enter** moves the clean files to `2_verified` and the rest to `.trash`, under the same relative path; Ctrl+C moves nothing. It never overwrites: a name already taken, or a file changed since the report, stays in `1_unverified` and is listed. A symbolic link anywhere in `1_unverified` stops it before the scan.
 - **A brief is downloaded once.** `vps.sh pull` keeps the names it has downloaded in `~/.xmd-pulled`, in Termux's own storage. To download one again, delete its line there.
-- **Read later.** The new links of the feeds and YouTube briefs are downloaded with them, into one file each, without a date: `feeds-readlater.md` and `youtube-readlater.md`. If the file is still in `1_unverified`, only the links it lacks are added at its end, and nothing in it is changed; links already verified do not come back. (A download holding a line that is no task is not added: it stays apart under its dated name, for the gate to reject alone.) The gate scans these files like any other, and each line must also be one task, `- [ ] [Title](https://...) — Feed · date`, or the whole file goes to `.trash`. A task you ticked (`- [x]`) is fine, and is left out. On Enter, the tasks whose link is not in `Read later.md` yet are added at the end of that note (`XMD_READLATER_FILE`, default `2_verified/Read later.md`, started with a `# Read later` line when missing), and the file moves to `~/.xmd-readlater-done` (the time added to its name), which is neither scanned nor synced. Nothing in the note is ever changed: it is copied byte for byte with the new lines after it, and the copy replaces it in one rename, only if the note is still what the report saw (Obsidian Sync may have changed it meanwhile: then nothing is added and the file waits for the next tap). A `Read later.md` that is a symbolic link stops the gate.
+- **Your own lists are yours.** `feeds-readlater.md`, `youtube-readlater.md` and any other `*-readlater*.md` at the top of `1_unverified` are ignored: never scanned, moved or written to. No script adds anything to a note of the vault; you copy what you want to keep from the briefs.
 
 The gate holds only if the phone's Obsidian runs nothing from note content (no Dataview JS, no Templater triggers). Obsidian Sync syncs plugins only when told to, so the phone's may differ from the laptop's, which `audit-obsidian.ps1` checks: look at the phone's list too (isolated-workspace's `security.md` says what to look for).
 

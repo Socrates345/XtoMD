@@ -64,7 +64,7 @@ _MIGRATIONS = [
         last_seen TEXT NOT NULL,
         baseline INTEGER NOT NULL DEFAULT 0,   -- seen, never to be announced
         announced_at TEXT,                     -- shown in a brief
-        queued_at TEXT,                        -- written to a Read later fragment
+        queued_at TEXT,                        -- no longer used (once: queued for Read later)
         UNIQUE (feed_id, key)
     );
     CREATE INDEX entries_canonical ON entries (canonical_url);
@@ -195,13 +195,11 @@ class FeedStore:
                 "SELECT e.*, f.url AS feed_url, f.title AS feed_title FROM entries e JOIN feeds f ON f.id = e.feed_id"
                 " WHERE e.announced_at IS NULL AND e.baseline = 0 ORDER BY e.first_seen, e.id").fetchall()
 
-    def mark(self, announced: list[int], queued: list[int], now: datetime) -> None:
-        """Record what a brief showed and what its Read later fragment holds. Called once the brief is written."""
+    def mark(self, announced: list[int], now: datetime) -> None:
+        """Record what a brief showed. Called once the brief is written."""
         with self._connect() as db:
             db.executemany("UPDATE entries SET announced_at = ? WHERE id = ? AND announced_at IS NULL",
                            [(_iso(now), i) for i in announced])
-            db.executemany("UPDATE entries SET queued_at = ? WHERE id = ? AND queued_at IS NULL",
-                           [(_iso(now), i) for i in queued])
 
     def forget(self, now: datetime) -> None:
         cutoff = _iso(now - timedelta(days=FORGET_DAYS))

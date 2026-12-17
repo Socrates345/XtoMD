@@ -1,13 +1,12 @@
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 import httpx
 from helpers import Web, feed, fixture, resolver
 
 from xmd.core.gate import blocked
-from xmd.feeds import run
-from xmd.feeds.announce import HEADING, PER_FEED, _problems, prepare
+from xmd.feeds import announce as announcing, run
+from xmd.feeds.announce import HEADING, _problems, prepare
 from xmd.feeds.briefs import write_briefs
 from xmd.feeds.config import Feed, feed_paths, read_feeds
 from xmd.feeds.fetch import Fetched
@@ -15,7 +14,6 @@ from xmd.feeds.parse import Entry, Parsed
 from xmd.feeds.store import FeedStore
 
 NOW = datetime(2026, 12, 9, 17, 0, tzinfo=timezone.utc)
-PARIS = ZoneInfo("Europe/Paris")
 BLOG = Feed(url="https://blog.example.org/feed")
 
 
@@ -46,7 +44,7 @@ def test_later_a_post_is_new_once_and_a_stale_one_first_seen_late_is_not(tmp_pat
     later = NOW + timedelta(days=1)
     assert _fetch(store, BLOG, _post("a", 2), _post("b", 1), _post("ancient", 24 * 30), when=later) == 1
     assert [r["key"] for r in store.pending()] == ["a", "b"]
-    store.mark([r["id"] for r in store.pending()], [], later)
+    store.mark([r["id"] for r in store.pending()], later)
     assert store.pending() == []
     assert _fetch(store, BLOG, _post("a", 2), _post("b", 1), when=later) == 0
 
@@ -82,32 +80,31 @@ def test_the_block_is_grouped_escaped_capped_and_says_what_failed(tmp_path):
              Feed(url="https://example.substack.com/feed", group="econ", priority=True),
              Feed(url="https://quiet.example.org/feed", group="econ", readlater=False)]
     store = _store(tmp_path, *feeds)
-    _fetch(store, feeds[0], *[_post(f"p{k}", 1) for k in range(PER_FEED + 2)])
+    _fetch(store, feeds[0], *[_post(f"p{k}", 1) for k in range(12)])
     store.record(Fetched(url=feeds[1].url, status="ok"), Parsed(title="Example Econ", entries=[
         _post("rates", 1, url="https://example.substack.com/p/rates", title="Rates <img src=x onerror=alert(1)>",
               subtitle="The Fed's [next](javascript:alert(1)) move")]), NOW)
     store.record(Fetched(url=feeds[2].url, status="error", error="HTTP 404"), None, NOW)
-    out = prepare(store.pending(), feeds, store.feed_rows(), PARIS)
+    out = prepare(store.pending(), feeds, store.feed_rows())
     text = "\n".join(out.block)
-    assert out.block[0] == f"{HEADING} — {PER_FEED + 3}"
-    assert "- … and 2 more from Blog \\*one\\* (in Read later)" in text
+    assert out.block[0] == f"{HEADING} — 13"
+    assert text.count("- [ ] [P") == 12 and "more" not in text  # every post: nothing else lists them
+    assert "- [ ] [P0](https://blog.example.org/p0) — Blog \\*one\\*" in text
     assert "**econ**" in text and "Rates &lt;img src=x onerror=alert(1)&gt;" in text
     assert "*Feeds not fetched: quiet.example.org (HTTP 404)*" in text
     assert not blocked(text) and "<img" not in text
-    assert len(out.fragment) == PER_FEED + 2 + 1  # the overflow still goes to Read later
-    assert out.fragment[0].startswith("- [ ] [P0](https://blog.example.org/p0) — Blog \\*one\\* · 2026-12-09")
 
 
 def test_gate_words_are_withheld_and_a_gate_link_never_reaches_read_later(tmp_path):
     store = _store(tmp_path, BLOG)
     _fetch(store, BLOG, _post("a", 1, title="Why JavaScript: the good parts"),
            _post("b", 1, url="https://blog.example.org/b?x=$=1", title="Fine title", subtitle="costs $=5"))
-    out = prepare(store.pending(), [BLOG], store.feed_rows(), PARIS)
-    text = "\n".join(out.block + out.fragment)
+    out = prepare(store.pending(), [BLOG], store.feed_rows())
+    text = "\n".join(out.block)
     assert not blocked(text)
     assert "[title withheld (blocked pattern)](https://blog.example.org/a) — Example Blog" in text
     assert "Fine title (link withheld)" in text
-    assert out.fragment == [] and len(out.announced) == 2
+    assert len(out.announced) == 2
 
 
 def test_only_hide_and_duplicates_across_feeds_are_marked_but_not_shown(tmp_path):
@@ -117,17 +114,17 @@ def test_only_hide_and_duplicates_across_feeds_are_marked_but_not_shown(tmp_path
     store.record(Fetched(url=other.url, status="ok"), Parsed(entries=[
         _post("copy", 1, url="https://blog.example.org/shared?utm_source=x"),
         _post("ad", 1, url="https://example.substack.com/ad", title="Sponsored: buy")]), NOW)
-    out = prepare(store.pending(), [BLOG, other], store.feed_rows(), PARIS)
-    assert out.shown == 1 and len(out.announced) == 3 and len(out.fragment) == 1
+    out = prepare(store.pending(), [BLOG, other], store.feed_rows())
+    assert out.shown == 1 and len(out.announced) == 3
 
 
 def announce(config):
     """What the next feeds brief would say, nothing marked: the posts still wait."""
     paths = feed_paths(config)
     if not paths.db.exists():
-        return prepare([], [], {}, PARIS)
+        return prepare([], [], {})
     store = FeedStore(paths.db)
-    return prepare(store.pending(), read_feeds(paths), store.feed_rows(), PARIS)
+    return prepare(store.pending(), read_feeds(paths), store.feed_rows())
 
 
 def test_update_then_a_feeds_brief_end_to_end(tmp_path):
@@ -147,11 +144,11 @@ def test_update_then_a_feeds_brief_end_to_end(tmp_path):
         ["https://inside.example.org/feed: blocked address"]
     assert announce(config).shown == 2
     written, failed = write_briefs(config, NOW)
-    assert failed == [] and [(w.kind, w.shown, w.queued) for w in written] == [("feeds", 2, 2)]
+    assert failed == [] and [(w.kind, w.shown) for w in written] == [("feeds", 2)]
     lines = written[0].brief.read_text(encoding="utf-8").splitlines()
     assert lines[0] == "# Feeds brief — 2026-12-09" and lines[2] == "**2 new from 2 feeds**"
     assert lines[4] == f"{HEADING} — 2"
-    assert written[0].brief.name.endswith("-feeds-brief.md") and written[0].fragment.name.endswith("-feeds-readlater.md")
+    assert written[0].brief.name.endswith("-feeds-brief.md")
     assert announce(config).shown == 0 and write_briefs(config, NOW) == ([], [])  # said once
     with web.client() as client:
         again = run.update(config, NOW + timedelta(minutes=30), client, resolver)
@@ -270,3 +267,28 @@ def test_a_failed_channel_is_named_by_its_handle_and_the_unfetched_are_counted(t
     store.record(Fetched(url=feeds[0].url, status="error", error="HTTP 404"), None, NOW)
     text = "\n".join(_problems(feeds, store.feed_rows()))
     assert "@gone (HTTP 404)" in text and "waiting for their first fetch: 2" in text and "@later" not in text
+
+
+def test_posts_past_the_cap_wait_for_the_next_brief_and_readlater_off_has_no_box(tmp_path, monkeypatch):
+    monkeypatch.setattr(announcing, "IN_BLOCK", 2)
+    plain = Feed(url=BLOG.url, readlater=False)
+    store = _store(tmp_path, plain)
+    _fetch(store, plain, *[_post(f"p{k}", 1) for k in range(3)])
+    first = prepare(store.pending(), [plain], store.feed_rows())
+    assert first.shown == 2 and first.block[-1] == "- … and 1 more, in the next brief"
+    assert first.block[2].startswith("- [P0](")
+    store.mark(first.announced, NOW)
+    assert "[P2](" in "\n".join(prepare(store.pending(), [plain], store.feed_rows()).block)
+
+
+def test_a_recap_feed_has_its_posts_on_one_line_and_the_others_keep_theirs(tmp_path):
+    other = Feed(url="https://example.substack.com/feed")
+    news = Feed(url=BLOG.url, name="Example News", recap=True)
+    store = _store(tmp_path, news, other)
+    _fetch(store, news, _post("a", 1, subtitle="words left out"), _post("b", 1, title="Why JavaScript: the good parts"))
+    _fetch(store, other, _post("c", 1, url="https://example.substack.com/p/c", subtitle="kept"))
+    out = prepare(store.pending(), [news, other], store.feed_rows())
+    assert out.block[2:] == [
+        "- Example News: [A](https://blog.example.org/a) · [title withheld (blocked pattern)](https://blog.example.org/b)",
+        "- [ ] [C](https://example.substack.com/p/c) — Example Blog · kept"]
+    assert out.shown == 3 and out.sources == 2 and len(out.announced) == 3  # counted and said once, like any post

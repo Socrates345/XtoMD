@@ -423,7 +423,7 @@ The second line writes the script the job runs. It stays outside `~/.shortcuts`,
 ## Done: what a day looks like
 
 - At the hour set in `OnCalendar=` (`xmd-brief.timer`), the VPS makes the brief by itself, and the phone shows **XtoMD: brief ready** (or **the run failed**: then `generate-since-last-brief`).
-- When you want to read: tap `download-latest-daily-brief`, then open the file from `Documents/xmd-briefs`; set up for the vault, tap `verify-downloaded-briefs`, press Enter, and read it in `_sync_playground/2_verified`, where the new feed posts are now at the end of `Read later.md`.
+- When you want to read: tap `download-latest-daily-brief`, then open the file from `Documents/xmd-briefs`; set up for the vault, tap `verify-downloaded-briefs`, press Enter, and read it in `_sync_playground/2_verified`.
 - When you want to see what was fetched, or follow someone new: `open-settings-ui`.
 - When you want one now, or shorter: `generate-last-24h-brief` or `generate-last-24h-brief-keep30` (30% of the day) (after a missed daily run, `generate-since-last-brief`). It takes several minutes. If the phone loses the connection meanwhile, the VPS finishes the brief anyway: tap `download-latest-daily-brief` a little later.
 - If the VPS is down: `bash deploy/termux/phone.sh 24h`, once part 4 is done.

@@ -122,8 +122,8 @@ ONLY = "only"  # a handle or a group: keep only the tweets with one of these key
 HIDE = "hide"  # a handle or a group: drop the tweets with one of these keywords
 ADS = "ads"  # a handle or a group: `off` = the brief hides its ads, found by the model (xmd/summary/ads.py)
 LEVEL = "level"  # a group or a handle: how much of it the brief keeps (a handle's wins over its group's)
-RECAP = "recap"  # a group: `on` = only worth its overall picture
-READLATER = "readlater"  # a feed or a group in sources/rss.md: `off` = announced in the brief, not added to Read later
+RECAP = "recap"  # a group of x.md: `on` = only worth its overall picture; a feed of rss.md: its posts on one line
+READLATER = "readlater"  # a feed or a group in sources/rss.md: `off` = listed in the brief without a box to tick
 PAGE = "page"  # a line of sources/rss.md: a web page watched as a feed, its posts the links whose path starts with this
 _PAGE_PREFIX = re.compile(r"/[^\s?#\"'<>|]{0,199}")
 # what a group header may say about its importance; "normal" (also written medium or regular) is the default

@@ -86,7 +86,8 @@ def render(markdown: str) -> str:
             flush()
             out.append(f"<{kind}>")
             open_list = kind
-        out.append(f"<li>{_inline(text)}</li>")
+        box = {"[ ] ": "☐ ", "[x] ": "☑ "}.get(text[:4], "")  # a task: the page only shows its box
+        out.append(f"<li>{box}{_inline(text[4:] if box else text)}</li>")
 
     for line in _COMMENT.sub("", markdown.replace("\r\n", "\n")).split("\n"):
         anchor = _ANCHOR.fullmatch(line)

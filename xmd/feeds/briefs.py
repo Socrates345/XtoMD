@@ -3,13 +3,11 @@ the videos of the YouTube channels (yt.md's, and any YouTube feed rss.md lists).
 
     digests/2026-12-17-6pm-feeds-brief.md        # Feeds brief — 2026-12-17, then "## 📰 New to read — N"
     digests/2026-12-17-6pm-youtube-brief.md      # YouTube brief — 2026-12-17, then "## 📺 New to watch — N"
-    digests/.readlater/2026-12-17-6pm-feeds-readlater.md    the run's new links for Read later (only with some)
 
 A brief is written only when its kind has something new, and never replaces another (`...-brief-2.md`). What it
-shows is marked as said only once it (and its fragment) is written: one that fails is shown again next time. The
-names end in `-brief.md` like the X brief's, so deploy/ (brief.sh, pull, verify.sh) carries them as it carries that
-one. The fragments are for deploy/ only, hence the hidden folder: on the phone each is added to the one
-feeds-readlater.md or youtube-readlater.md waiting in 1_unverified (deploy/readlater.sh).
+shows is marked as said only once it is written: one that fails is shown again next time. Each post is a task to tick
+(announce.py); nothing else is written, and no list is kept for the reader. The names end in `-brief.md` like the X
+brief's, so deploy/ (brief.sh, pull, verify.sh) carries them as it carries that one.
 """
 
 from __future__ import annotations
@@ -31,7 +29,6 @@ KINDS = {  # kind -> (title, block heading, what one source is called)
     FEEDS: ("Feeds brief", HEADING, "feed"),
     YOUTUBE: ("YouTube brief", "## 📺 New to watch", "channel"),
 }
-READLATER_DIR = ".readlater"  # in the digests folder (deploy/brief.sh and vps/ssh-entry.sh look there)
 _KIND = re.compile(rf"-({'|'.join(KINDS)})-brief(?:-\d+)?\.md")
 
 
@@ -57,14 +54,6 @@ def unused(path: Path) -> Path:
     return candidate
 
 
-def readlater_path(brief: Path) -> Path:
-    """The Read later fragment of a brief, in `.readlater/` beside it: its `-brief` becomes `-readlater`
-    (`...-feeds-brief-2.md` -> `.readlater/...-feeds-readlater-2.md`)."""
-    m = re.fullmatch(r"(.*)-brief(-\d+)?\.md", brief.name)
-    name = f"{m.group(1)}-readlater{m.group(2) or ''}.md" if m else f"{brief.stem}-readlater.md"
-    return unused(brief.parent / READLATER_DIR / name)
-
-
 def write_atomic(path: Path, text: str) -> None:
     temp = path.with_name(f".{path.name}.tmp")
     temp.write_text(text, encoding="utf-8")
@@ -85,12 +74,9 @@ class Written:
     kind: str
     shown: int
     brief: Path
-    fragment: Path | None = None
-    queued: int = 0
 
     def line(self) -> str:
-        return (f"{self.kind}: {self.shown} new in {self.brief.name}"
-                + (f", {self.queued} for Read later in {self.fragment.name}" if self.fragment else ""))
+        return f"{self.kind}: {self.shown} new in {self.brief.name}"
 
 
 def write_briefs(config_path: str | Path = "sources.yaml", now: datetime | None = None,
@@ -113,20 +99,14 @@ def write_briefs(config_path: str | Path = "sources.yaml", now: datetime | None 
         if not mine:
             continue
         try:
-            announced = prepare(pending, mine, rows, tz, heading=KINDS[kind][1])
+            announced = prepare(pending, mine, rows, heading=KINDS[kind][1])
             if announced.shown:
                 paths.digests.mkdir(parents=True, exist_ok=True)
                 out = unused(paths.digests / f"{brief_stamp(now, kind, tz)}-brief.md")
                 write_atomic(out, render(kind, announced, now))
-                done = Written(kind, announced.shown, out)
-                if announced.fragment:
-                    done.fragment = readlater_path(out)
-                    done.fragment.parent.mkdir(exist_ok=True)
-                    done.queued = len(announced.fragment)
-                    write_atomic(done.fragment, "\n".join(announced.fragment) + "\n")
-                written.append(done)
+                written.append(Written(kind, announced.shown, out))
             if announced.announced:  # shown, or only filtered out: either way said once
-                store.mark(announced.announced, announced.queued, now.astimezone(timezone.utc))
+                store.mark(announced.announced, now.astimezone(timezone.utc))
         except Exception as exc:  # noqa: BLE001  (the other kind's brief is still written)
             failed.append(f"{kind}: {type(exc).__name__}: {str(exc)[:120]}")
     return written, failed

@@ -14,7 +14,7 @@
 </div>
 
 XMD fetches tweets through a paid API (no X account needed), sorts them by your rules, has a model summarize them, and writes a Markdown brief.
-New posts from your Substacks and blogs, and new YouTube videos, get two briefs of their own, and are added to a `Read later.md` note.
+New posts from your Substacks and blogs, and new YouTube videos, get two briefs of their own: lists to tick, each with a link and a few words.
 It runs on your laptop, or on a small VPS that sends the brief to your phone every day.
 
 ```mermaid
@@ -22,7 +22,6 @@ flowchart LR
     A["sources/x.md"] --> B["fetch tweets"] --> D["LLM summary"] --> F["X brief"]
     R["sources/rss.md, yt.md"] --> G["fetch feeds"] -->|"new posts, no LLM"| N["feeds brief"]
     G -->|"new videos, no LLM"| Y["YouTube brief"]
-    G --> L["Read later.md"]
 ```
 
 ## What a brief looks like
@@ -49,7 +48,7 @@ And beside it, `…-feeds-brief.md` (and `…-youtube-brief.md`, `## 📺 New to
 **1 new from 1 feed**
 
 ## 📰 New to read — 1
-- [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move
+- [ ] [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move
 ```
 
 - **Your rules, no algorithm.** Priority accounts in full, a level per group, chatty groups as a few themes.
@@ -130,7 +129,7 @@ A local web page to see the last fetch and the next brief, start a brief, and fo
 
 ## VPS to phone
 
-A small VPS makes the brief every day with Qwen 3.5 on Venice, [ntfy](https://ntfy.sh) tells your phone, and Termux buttons download it into your Obsidian vault, where new feed posts are added to `Read later.md`. The phone's SSH keys can only ask for, download or open the settings page, nothing else. Setup takes about an hour: [docs/remote-setup.md](docs/remote-setup.md).
+A small VPS makes the brief every day with Qwen 3.5 on Venice, [ntfy](https://ntfy.sh) tells your phone, and Termux buttons download it into your Obsidian vault. The phone's SSH keys can only ask for, download or open the settings page, nothing else. Setup takes about an hour: [docs/remote-setup.md](docs/remote-setup.md).
 
 ## Read later
 
@@ -138,7 +137,7 @@ A small VPS makes the brief every day with Qwen 3.5 on Venice, [ntfy](https://nt
 python readlater\summarize.py
 ```
 
-Summarizes the unticked links in `Read later.md` (or `readlater\links.md`) into one summary file: X posts, threads, Articles and web pages. Links already summarized are skipped. Setup: [readlater/README.md](readlater/README.md).
+Summarizes the unticked links in a note you keep (or `readlater\links.md`) into one summary file: X posts, threads, Articles and web pages. Links already summarized are skipped. Setup: [readlater/README.md](readlater/README.md).
 
 ## Docs
 

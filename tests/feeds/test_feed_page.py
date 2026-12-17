@@ -5,7 +5,7 @@ from datetime import timedelta
 import httpx
 import pytest
 from helpers import Web, fixture, resolver
-from test_feed_store import NOW, PARIS, announce
+from test_feed_store import NOW, announce
 
 from xmd.feeds import run
 from xmd.feeds.config import read_feed_list
@@ -76,8 +76,7 @@ def test_on_the_first_fetch_nothing_is_new_and_a_link_that_appears_later_is_anno
         assert run.update(config, NOW + timedelta(days=1), client, resolver).new == 1
     shown = announce(config)
     assert shown.shown == 1
-    assert "- [A fourth one](https://blog.example.org/Post/fourth) — Home - An Example Blog" in shown.block
-    assert shown.fragment[0].startswith("- [ ] [A fourth one](https://blog.example.org/Post/fourth) — ")
+    assert "- [ ] [A fourth one](https://blog.example.org/Post/fourth) — Home - An Example Blog" in shown.block
 
 
 def test_add_suggests_the_prefix_when_there_is_no_feed_and_watches_the_page_when_given_it():

@@ -5,8 +5,8 @@
     python readlater\\summarize.py --dry-run     look the links up and sort them; no model, no file
     python readlater\\summarize.py --again       summarize again what an earlier run did
 
-The file is the command line's, else XMD_READLATER_FILE (the environment, then .env: the vault's Read later.md,
-where the brief's feed posts are queued), else readlater/links.md. A ticked task (`- [x]`, or any mark but a space)
+The file is the command line's, else XMD_READLATER_FILE (the environment, then .env: a note of the vault
+you keep links in), else readlater/links.md. A ticked task (`- [x]`, or any mark but a space)
 is left out, and so is a link an earlier run summarized (readlater/.summarized.jsonl remembers them): the queue is
 never written to.
 
