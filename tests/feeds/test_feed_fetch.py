@@ -1,3 +1,5 @@
+import threading
+
 import httpx
 import pytest
 from helpers import Web, feed, fixture, gzipped, resolver
@@ -134,4 +136,20 @@ def test_past_the_deadline_nothing_more_is_asked():
     with web.client() as client:
         got = fetch_many([("https://blog.example.org/feed", "", ""), ("https://blog.example.org/feed2", "", "")],
                          client, resolver, run_seconds=0)
-    assert [g.error for g in got.values()] == ["timed out", "timed out"] and web.seen == []
+    assert [(g.status, g.error) for g in got.values()] == [("not-reached", "")] * 2 and web.seen == []
+
+
+def test_at_the_deadline_only_a_site_that_kept_us_waiting_has_timed_out(monkeypatch):
+    release = threading.Event()
+    web = Web()
+    web.add("slow.example.org", "/feed", lambda r: (release.wait(10), httpx.Response(404))[1])
+    wanted = [("https://slow.example.org/feed", "", ""), ("https://slow.example.org/next", "", "")]
+    try:
+        with web.client() as client:
+            busy = fetch_many(wanted, client, resolver, run_seconds=0.2)
+            monkeypatch.setattr(fetch, "TIMEOUT", httpx.Timeout(0.05))
+            hung = fetch_many(wanted, client, resolver, run_seconds=0.2)
+    finally:
+        release.set()
+    assert [g.status for g in busy.values()] == ["not-reached", "not-reached"]
+    assert [(g.status, g.error) for g in hung.values()] == [("error", "timed out"), ("not-reached", "")]

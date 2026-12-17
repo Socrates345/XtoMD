@@ -4,6 +4,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,8 @@ printf '%s\\n' "$*" >> calls.log
 printf '%s\\n' "${XMD_LLM_EXTRA_BODY:-}" > extra-body.log
 [[ -f no-brief ]] || cp brief-text digests/2026-10-06-5pm-24h-brief.md 2> /dev/null \
     || echo "the brief" > digests/2026-10-06-5pm-24h-brief.md
-[[ -f no-brief || ! -f fragment-text ]] || cp fragment-text digests/2026-10-06-5pm-24h-readlater.md
+[[ -f no-brief || ! -f fragment-text ]] || { mkdir -p digests/.readlater
+    cp fragment-text digests/.readlater/2026-10-06-5pm-feeds-readlater.md; }
 exit "$(cat exit-code 2> /dev/null || echo 0)"
 """
 
@@ -146,15 +148,16 @@ def test_a_lock_held_for_an_instant_is_waited_for_not_a_reason_to_skip_the_brief
 def test_the_briefs_older_than_the_days_to_keep_are_deleted_and_nothing_is_without_that_setting(repo):
     digests = repo / "digests"
     old = _aged(digests / "2026-09-10-6pm-24h-brief.md", 20)
+    old_links = _aged(digests / ".readlater" / "2026-09-10-6pm-feeds-readlater.md", 20)
     # old exports and runs are the fetch's to delete (EXPORT_KEEP_DAYS in xmd/cli.py), not this setting's
     kept = [_aged(digests / "2026-10-01-6pm-24h-brief.md", 5), _aged(digests / ".export" / "2026-09-10-1600.txt", 20),
             _aged(digests / ".runs" / "old-run" / "run.json", 20), _aged(digests / "archive.7z", 20)]
 
     assert _run(repo, "brief.sh", "24h").returncode == 0
-    assert old.exists() and all(p.exists() for p in kept)
+    assert old.exists() and old_links.exists() and all(p.exists() for p in kept)
 
     assert _run(repo, "brief.sh", "24h", XMD_KEEP_DAYS="14").returncode == 0
-    assert not old.exists() and all(p.exists() for p in kept)
+    assert not old.exists() and not old_links.exists() and all(p.exists() for p in kept)
 
 
 # --- brief.sh's notification, on the ntfy topic XMD_NOTIFY_URL names
@@ -691,6 +694,7 @@ def test_a_brief_changed_between_the_report_and_enter_stays_behind(repo, vault):
 
 TASK_A = "- [ ] [Why rates stay high](https://example.substack.com/p/rates) — Example Econ · 2026-12-09"
 TASK_B = "- [ ] [A \\[bracketed\\] title](https://blog.example.org/p/b%28x%29) — Example Blog · 2026-12-09"
+TASK_C = "- [ ] [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel · 2026-12-09"
 
 
 def _note(vault: Path) -> Path:
@@ -712,7 +716,8 @@ def test_a_fragments_new_tasks_are_added_to_read_later_and_nothing_already_there
     assert _note(vault).read_bytes() == before.encode() + f"\n{TASK_B}\n".encode()  # A's link is there already
     assert _tree(vault / "_sync_playground" / "2_verified") == ["2026-12-09-6pm-24h-brief.md", "Read later.md"]
     assert _tree(vault / "_sync_playground" / "1_unverified") == []
-    assert _tree(repo.parent / ".xmd-readlater-done") == ["2026-12-09-6pm-24h-readlater.md"]
+    [put_away] = _tree(repo.parent / ".xmd-readlater-done")
+    assert re.fullmatch(r"2026-12-09-6pm-24h-readlater-\d{4}-\d\d-\d\d-\d{6}\.md", put_away)
     assert [p.name for p in _note(vault).parent.iterdir() if p.name.startswith(".")] == []  # no staged copy left
 
 
@@ -726,7 +731,8 @@ def test_without_read_later_md_one_is_started_and_two_fragments_share_it_without
 
 @pytest.mark.parametrize("line", [
     "- [ ] [Title](javascript:alert(1)) — x",
-    "- [x] [Title](https://example.org/a) — x",
+    "- [x] [Title](javascript:alert(1)) — x",
+    "- [?] [Title](https://example.org/a) — x",
     "- [ ] [Title](https://example.org/a)",
     "- [ ] [Ti](tle](https://example.org/a) — x",
     "## a heading",
@@ -784,7 +790,7 @@ def test_a_read_later_fragment_travels_with_its_brief_and_the_notification_count
     (repo / "brief-text").write_text("# Feeds brief — 2026-10-06\n\n**9 lines**\n\n## 📰 New to read — 3\n\n"
                                      "## 📺 New to watch — 2\n", encoding="utf-8")
     (repo / "fragment-text").write_text(f"{TASK_A}\n{TASK_B}\n", encoding="utf-8")
-    _aged(repo / "digests" / "2026-10-05-6pm-24h-readlater.md", 1)
+    _aged(repo / "digests" / ".readlater" / "2026-10-05-6pm-feeds-readlater.md", 1)
     dest = tmp_path / "briefs"
     curl = tmp_path / "bin" / "curl"
     curl.parent.mkdir()
@@ -796,16 +802,93 @@ def test_a_read_later_fragment_travels_with_its_brief_and_the_notification_count
                 PATH=f"{curl.parent}{os.pathsep}{os.environ['PATH']}", NOTIFIED=str(repo / "notified"))
 
     assert done.returncode == 0
-    assert sorted(p.name for p in dest.iterdir()) == ["2026-10-06-5pm-24h-brief.md", "2026-10-06-5pm-24h-readlater.md"]
+    assert sorted(p.name for p in dest.iterdir()) == ["2026-10-06-5pm-24h-brief.md", "feeds-readlater.md"]
+    assert (dest / "feeds-readlater.md").read_text(encoding="utf-8") == f"{TASK_A}\n{TASK_B}\n"
+    assert all("-brief" in p.name for p in (repo / "digests").glob("*.md"))  # what digests/ shows: briefs only
     [sent] = _notifications(repo)
     assert sent["body"] == "2026-10-06-5pm-24h-brief.md\n📰 3 new to read · 📺 2 new to watch · 2 for Read later"
 
 
 def test_pull_sends_the_read_later_fragments_with_the_briefs(vps):
     _aged(vps / "digests" / "2026-10-06-5pm-24h-brief.md", 0.1)
-    _aged(vps / "digests" / "2026-10-06-5pm-24h-readlater.md", 0.1)
-    _aged(vps / "digests" / "2026-10-01-6pm-24h-readlater.md", 5)
-    assert _names(_ssh(vps, "pull").stdout) == ["2026-10-06-5pm-24h-brief.md", "2026-10-06-5pm-24h-readlater.md"]
+    _aged(vps / "digests" / ".readlater" / "2026-10-06-5pm-feeds-readlater.md", 0.1)
+    _aged(vps / "digests" / ".readlater" / "2026-10-01-6pm-feeds-readlater.md", 5)
+    _aged(vps / "digests" / "2026-10-06-9am-feeds-readlater.md", 0.3)  # from before .readlater/, not downloaded yet
+    assert sorted(_names(_ssh(vps, "pull").stdout)) == [
+        "2026-10-06-5pm-24h-brief.md", "2026-10-06-5pm-feeds-readlater.md", "2026-10-06-9am-feeds-readlater.md"]
+
+
+def _links(repo: Path, stamp: str, *tasks: str, kind: str = "feeds") -> None:
+    """The links one run on the VPS queued for Read later."""
+    path = repo / "digests" / ".readlater" / f"{stamp}-{kind}-readlater.md"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("".join(f"{t}\n" for t in tasks), encoding="utf-8")
+
+
+def _inbox(vault: Path) -> Path:
+    return vault / "_sync_playground" / "1_unverified"
+
+
+def test_each_download_adds_its_new_links_to_the_one_file_of_their_kind(repo, vault, tmp_path):
+    inbox = _inbox(vault)
+    _links(repo, "2026-10-06-9am", TASK_A)
+    _links(repo, "2026-10-06-9am", TASK_C, kind="youtube")
+    assert _phone(repo, tmp_path, "pull", XMD_BRIEF_DEST=str(inbox)).returncode == 0
+    assert _tree(inbox) == ["feeds-readlater.md", "youtube-readlater.md"]
+
+    mine = f"{TASK_A.replace('[ ]', '[x]', 1)}\r\n- [ ] [Mine](https://example.org/mine) — me"  # ticked, edited, no newline
+    (inbox / "feeds-readlater.md").write_bytes(mine.encode())
+    _links(repo, "2026-10-06-5pm", TASK_A, TASK_B)
+    done = _phone(repo, tmp_path, "pull", XMD_BRIEF_DEST=str(inbox))
+
+    assert done.returncode == 0 and b"feeds-readlater.md: 1 new link(s)" in done.stdout
+    assert _tree(inbox) == ["feeds-readlater.md", "youtube-readlater.md"]  # no other file, no staged copy
+    assert (inbox / "feeds-readlater.md").read_bytes() == f"{mine}\n{TASK_B}\n".encode()
+    assert (inbox / "youtube-readlater.md").read_text(encoding="utf-8") == f"{TASK_C}\n"
+
+
+def test_verified_links_do_not_come_back_and_the_next_file_is_verified_too(repo, vault, tmp_path):
+    inbox = _inbox(vault)
+    _links(repo, "2026-10-06-9am", TASK_A)
+    _phone(repo, tmp_path, "pull", XMD_BRIEF_DEST=str(inbox))
+    assert _verify(repo, vault).returncode == 0 and _tree(inbox) == []
+    _phone(repo, tmp_path, "pull", XMD_BRIEF_DEST=str(inbox))
+    assert _tree(inbox) == []
+
+    time.sleep(1.1)  # the put-away name carries the second
+    _links(repo, "2026-10-06-5pm", TASK_B)
+    _phone(repo, tmp_path, "pull", XMD_BRIEF_DEST=str(inbox))
+    assert (inbox / "feeds-readlater.md").read_text(encoding="utf-8") == f"{TASK_B}\n"
+    assert _verify(repo, vault).returncode == 0
+    assert _tree(inbox) == [] and len(_tree(repo.parent / ".xmd-readlater-done")) == 2
+    assert _note(vault).read_text(encoding="utf-8") == f"# Read later\n\n{TASK_A}\n{TASK_B}\n"
+
+
+def test_a_task_ticked_before_the_gate_passes_it_and_is_not_queued(repo, vault):
+    _put(vault, "feeds-readlater.md", f"{TASK_A.replace('[ ]', '[x]', 1)}\n{TASK_B}\n")
+    assert _verify(repo, vault).returncode == 0
+    assert _note(vault).read_text(encoding="utf-8") == f"# Read later\n\n{TASK_B}\n"
+    assert _tree(_inbox(vault)) == []
+
+
+def test_links_with_an_odd_line_stay_apart_and_only_they_are_rejected(repo, vault, tmp_path):
+    _links(repo, "2026-10-06-9am", TASK_A)
+    _links(repo, "2026-10-06-5pm", TASK_B, "## a heading")
+    _phone(repo, tmp_path, "pull", XMD_BRIEF_DEST=str(_inbox(vault)))
+    assert _tree(_inbox(vault)) == ["2026-10-06-5pm-feeds-readlater.md", "feeds-readlater.md"]
+    _verify(repo, vault)
+    assert _tree(vault / ".trash") == ["2026-10-06-5pm-feeds-readlater.md"]
+    assert _note(vault).read_text(encoding="utf-8") == f"# Read later\n\n{TASK_A}\n"
+
+
+def test_links_are_never_written_through_a_symbolic_link(repo, vault, tmp_path):
+    outside = tmp_path / "outside.md"
+    outside.write_text("mine\n", encoding="utf-8")
+    (_inbox(vault) / "feeds-readlater.md").symlink_to(outside)
+    _links(repo, "2026-10-06-9am", TASK_A)
+    _phone(repo, tmp_path, "pull", XMD_BRIEF_DEST=str(_inbox(vault)))
+    assert outside.read_text(encoding="utf-8") == "mine\n" and (_inbox(vault) / "feeds-readlater.md").is_symlink()
+    assert (_inbox(vault) / "2026-10-06-9am-feeds-readlater.md").exists()  # not lost either
 
 
 

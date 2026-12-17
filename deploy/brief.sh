@@ -30,6 +30,7 @@ if [[ $# -eq 2 ]]; then
 fi
 
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+. "$repo/deploy/readlater.sh"
 cd "$repo"
 if [[ ! -x "$python" ]]; then
     echo "no $python: make the virtual environment first (docs/remote-setup.md)" >&2
@@ -58,7 +59,7 @@ fi
 
 shopt -s nullglob
 declare -A before=()  # the briefs (and Read later fragments) already there: a brief never replaces another, so
-for brief in "$digests"/*-brief*.md "$digests"/*-readlater*.md; do  # what is new is this run's
+for brief in "$digests"/*-brief*.md "$digests"/.readlater/*-readlater*.md; do  # what is new is this run's
     before["$brief"]=1
 done
 
@@ -72,17 +73,25 @@ new=()  # the briefs this run wrote: none when there was nothing new, or the run
 for brief in "$digests"/*-brief*.md; do
     [[ -n "${before[$brief]:-}" ]] || new+=("$brief")
 done
-fragments=()  # the Read later fragments it wrote beside them (xmd/feeds/briefs.py: only when a feed had news)
-for fragment in "$digests"/*-readlater*.md; do
+fragments=()  # the Read later fragments it wrote for them (xmd/feeds/briefs.py: only when a feed had news)
+for fragment in "$digests"/.readlater/*-readlater*.md; do
     [[ -n "${before[$fragment]:-}" ]] || fragments+=("$fragment")
 done
 
 # the phone on its own: put the brief where the Files app, or the vault, can see it
 if [[ -n "${XMD_BRIEF_DEST:-}" ]]; then
     mkdir -p "$XMD_BRIEF_DEST"
-    for brief in "${new[@]}" "${fragments[@]}"; do
+    for brief in "${new[@]}"; do
         cp "$brief" "$XMD_BRIEF_DEST/"
         echo "copied $(basename "$brief") to $XMD_BRIEF_DEST"
+    done
+    for fragment in "${fragments[@]}"; do  # to the one file of their kind there
+        if readlater_merge "$fragment" "$XMD_BRIEF_DEST"; then
+            echo "added $merged_count link(s) to $merged_into in $XMD_BRIEF_DEST"
+        else
+            cp "$fragment" "$XMD_BRIEF_DEST/"
+            echo "copied $(basename "$fragment") to $XMD_BRIEF_DEST"
+        fi
     done
 fi
 
@@ -135,6 +144,9 @@ fi
 # `xmd fetch` prunes those itself, see KEEP_DAYS in xmd/core/store.py and EXPORT_KEEP_DAYS in xmd/cli.py)
 if [[ "${XMD_KEEP_DAYS:-}" =~ ^[0-9]+$ ]]; then
     find "$digests" -maxdepth 1 -type f -name '*.md' -mtime +"$XMD_KEEP_DAYS" -delete
+    if [[ -d "$digests/.readlater" ]]; then
+        find "$digests/.readlater" -maxdepth 1 -type f -name '*-readlater*.md' -mtime +"$XMD_KEEP_DAYS" -delete
+    fi
 fi
 
 exit "$code"

@@ -112,10 +112,12 @@ class FeedStore:
                            (feed.url, feed.platform, _iso(now)))
 
     def due(self, feeds: list[Feed], now: datetime) -> list[sqlite3.Row]:
-        """The rows of `feeds` that may be asked now (not held back by a backoff or a Retry-After)."""
+        """The rows of `feeds` that may be asked now (not held back by a backoff or a Retry-After), the one asked
+        longest ago first (never asked before all): what one run had no time for opens the next."""
         urls = [f.url for f in feeds]
         with self._connect() as db:
-            rows = db.execute(f"SELECT * FROM feeds WHERE url IN ({','.join('?' * len(urls))})", urls).fetchall()
+            rows = db.execute(f"SELECT * FROM feeds WHERE url IN ({','.join('?' * len(urls))})"
+                              " ORDER BY last_fetch_at, id", urls).fetchall()
         return [r for r in rows if not r["next_fetch_at"] or _when(r["next_fetch_at"]) <= now]
 
     def found_feed(self, url: str, found_url: str, found_page: str = "") -> None:

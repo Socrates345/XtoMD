@@ -36,13 +36,13 @@ REDIRECTS = (301, 302, 303, 307, 308)
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)  # 20 s between two reads; 10 s to connect
 MAX_SECONDS_PER_FEED = 45.0  # a server that drips bytes slower than the read timeout is cut off here
 WORKERS = 4  # sites fetched at once
-RUN_SECONDS = 120.0  # the whole fetch: a feed not done by then is reported as timed out, and the brief goes on
+RUN_SECONDS = 120.0  # the whole fetch: a feed not reached by then waits for the next one, and the brief goes on
 
 
 @dataclass
 class Fetched:
     url: str  # as listed
-    status: str  # "ok" | "not-modified" | "error"
+    status: str  # "ok" | "not-modified" | "error" | "not-reached" (the run ended first: no fault of the feed's)
     code: int | None = None  # the last HTTP status, if any
     body: bytes = b""
     content_type: str = ""
@@ -162,7 +162,8 @@ def fetch_many(wanted: list[tuple[str, str, str]], client: httpx.Client | None =
                resolver: Resolver = resolve, run_seconds: float = RUN_SECONDS,
                then: Callable[[Fetched], T] | None = None) -> dict[str, Fetched | T]:
     """{url: Fetched} for each (url, etag, last_modified) in `wanted`: one site at a time each, WORKERS sites at
-    once, all of it within `run_seconds` (what is not done by then is reported as timed out).
+    once, all of it within `run_seconds`. What is not done by then is "not-reached", or timed out if its site had
+    already kept us waiting longer than the read timeout.
 
     `then`, if given, is applied to each Fetched in the thread that fetched it, and its result is kept instead: the
     caller reads a body there and lets it go, so a run holds WORKERS bodies at most, not one per feed (a YouTube
@@ -173,13 +174,15 @@ def fetch_many(wanted: list[tuple[str, str, str]], client: httpx.Client | None =
     for item in wanted:
         by_site.setdefault((urlsplit(item[0]).hostname or "").lower(), []).append(item)
     results: dict[str, Fetched | T] = {}
+    started: dict[str, float] = {}
     own = client is None
     client = client or new_client()
 
     def one_site(items: list[tuple[str, str, str]]) -> None:
         for url, etag, last_modified in items:
-            if time.monotonic() >= deadline:  # the caller has moved on: what is left is reported as timed out
+            if time.monotonic() >= deadline:  # the caller has moved on: what is left is not reached
                 return
+            started[url] = time.monotonic()
             results[url] = then(fetch_one(client, url, etag, last_modified, resolver))
 
     pool = ThreadPoolExecutor(max_workers=WORKERS)
@@ -192,5 +195,11 @@ def fetch_many(wanted: list[tuple[str, str, str]], client: httpx.Client | None =
             client.close()
     # a snapshot: a fetch still running past the deadline must not change what the caller was given
     done = dict(results)
-    return {url: done[url] if url in done else then(Fetched(url=url, status="error", error="timed out"))
-            for url, _, _ in wanted}
+    ended = time.monotonic()
+
+    def unfinished(url: str) -> Fetched:
+        if url in started and ended - started[url] > TIMEOUT.read:
+            return Fetched(url=url, status="error", error="timed out")
+        return Fetched(url=url, status="not-reached")
+
+    return {url: done[url] if url in done else then(unfinished(url)) for url, _, _ in wanted}

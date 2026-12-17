@@ -33,12 +33,14 @@ class UpdateReport:
     unchanged: int = 0
     new: int = 0
     failed: list[str] = field(default_factory=list)  # "url: our words"
+    not_reached: int = 0  # the run's time was up before their turn: first in line next time
 
     def line(self) -> str:
         if not self.listed:
             return "feeds: none listed (sources/rss.md)"
         said = f"feeds: {self.listed} listed, {self.asked} asked ({self.unchanged} unchanged), {self.new} new post(s)"
-        return said + (f", {len(self.failed)} failed" if self.failed else "")
+        return (said + (f", {len(self.failed)} failed" if self.failed else "")
+                + (f", {self.not_reached} not reached in time (first in the next fetch)" if self.not_reached else ""))
 
 
 def update(config_path: str | Path = "sources.yaml", now: datetime | None = None,
@@ -59,7 +61,6 @@ def update(config_path: str | Path = "sources.yaml", now: datetime | None = None
     store = FeedStore(paths.db)
     store.sync(feeds, now)
     due = store.due(feeds, now)
-    report.asked = len(due)
     listed_pages = {f.url: f.page for f in feeds if f.page}  # watched web pages: their links are the posts
     pages = {**{r["url"]: r["found_page"] for r in due if r["found_page"]}, **listed_pages}  # + those with no feed
     asked = {r["url"]: r["found_url"] or r["url"] for r in due}  # what is fetched for each listed address
@@ -87,6 +88,10 @@ def update(config_path: str | Path = "sources.yaml", now: datetime | None = None
     for row in due:
         got = results[asked[row["url"]]]
         fetched = replace(got.fetched, url=row["url"])
+        if fetched.status == "not-reached":  # nothing learnt about it: no failure, no backoff
+            report.not_reached += 1
+            continue
+        report.asked += 1
         if got.found is not None and got.fetched.url == row["url"]:
             store.found_feed(row["url"], *got.found)
         if fetched.status == "not-modified":

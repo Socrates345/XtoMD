@@ -3,12 +3,13 @@ the videos of the YouTube channels (yt.md's, and any YouTube feed rss.md lists).
 
     digests/2026-12-17-6pm-feeds-brief.md        # Feeds brief — 2026-12-17, then "## 📰 New to read — N"
     digests/2026-12-17-6pm-youtube-brief.md      # YouTube brief — 2026-12-17, then "## 📺 New to watch — N"
-    digests/2026-12-17-6pm-feeds-readlater.md    the Read later fragment beside each (only with something to queue)
+    digests/.readlater/2026-12-17-6pm-feeds-readlater.md    the run's new links for Read later (only with some)
 
 A brief is written only when its kind has something new, and never replaces another (`...-brief-2.md`). What it
 shows is marked as said only once it (and its fragment) is written: one that fails is shown again next time. The
-names end in `-brief.md` and `-readlater.md` like the X brief's, so deploy/ (brief.sh, pull, verify.sh) carries them
-as it carries that one.
+names end in `-brief.md` like the X brief's, so deploy/ (brief.sh, pull, verify.sh) carries them as it carries that
+one. The fragments are for deploy/ only, hence the hidden folder: on the phone each is added to the one
+feeds-readlater.md or youtube-readlater.md waiting in 1_unverified (deploy/readlater.sh).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ KINDS = {  # kind -> (title, block heading, what one source is called)
     FEEDS: ("Feeds brief", HEADING, "feed"),
     YOUTUBE: ("YouTube brief", "## 📺 New to watch", "channel"),
 }
+READLATER_DIR = ".readlater"  # in the digests folder (deploy/brief.sh and vps/ssh-entry.sh look there)
 _KIND = re.compile(rf"-({'|'.join(KINDS)})-brief(?:-\d+)?\.md")
 
 
@@ -56,11 +58,11 @@ def unused(path: Path) -> Path:
 
 
 def readlater_path(brief: Path) -> Path:
-    """The Read later fragment beside a brief: its `-brief` becomes `-readlater` (`...-feeds-brief-2.md` ->
-    `...-feeds-readlater-2.md`), never containing `-brief`, so nothing that looks for briefs takes it for one."""
+    """The Read later fragment of a brief, in `.readlater/` beside it: its `-brief` becomes `-readlater`
+    (`...-feeds-brief-2.md` -> `.readlater/...-feeds-readlater-2.md`)."""
     m = re.fullmatch(r"(.*)-brief(-\d+)?\.md", brief.name)
     name = f"{m.group(1)}-readlater{m.group(2) or ''}.md" if m else f"{brief.stem}-readlater.md"
-    return unused(brief.with_name(name))
+    return unused(brief.parent / READLATER_DIR / name)
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -119,6 +121,7 @@ def write_briefs(config_path: str | Path = "sources.yaml", now: datetime | None 
                 done = Written(kind, announced.shown, out)
                 if announced.fragment:
                     done.fragment = readlater_path(out)
+                    done.fragment.parent.mkdir(exist_ok=True)
                     done.queued = len(announced.fragment)
                     write_atomic(done.fragment, "\n".join(announced.fragment) + "\n")
                 written.append(done)

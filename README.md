@@ -86,7 +86,7 @@ Download `qwen/qwen3.5-9b`, untick **Thinking** (otherwise replies come back emp
 python extras\run_headless.py --24h
 ```
 
-Writes `digests/<date>-<hour>-24h-brief.md`. `--keep 30` makes it shorter, `--since-last-run` covers only what is new since the last brief.
+Writes `digests/<date>-<hour>-24h-X-brief.md`. `--keep 30` makes it shorter, `--since-last-run` covers only what is new since the last brief.
 
 ## What you follow
 

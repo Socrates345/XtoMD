@@ -2,8 +2,8 @@
 
 Reads a run (digests/.runs/<label>), the digest export it was made from, and the digest's
 own posts (rebuilt from the item ids in `.export/<stamp>.items.json`, or in the full digest
-of an older run, out of a copy of the database), and writes `digests/<date>-<hour>-<window>-brief.md` (e.g.
-`2026-09-22-9pm-24h-brief.md`): priority tweets first and in full, then trending
+of an older run, out of a copy of the database), and writes `digests/<date>-<hour>-<window>-X-brief.md` (e.g.
+`2026-09-22-9pm-24h-X-brief.md`): priority tweets first and in full, then trending
 stories, then each group's section in the order of its importance, with the image tweets
 whole and the model's summaries linking to the tweets they cite. Each section opens with a
 short summary of what it was about (one model call per section, the same model as the run,
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default="sources.yaml", help="path to sources.yaml")
     ap.add_argument("--digests-dir", default="digests")
     ap.add_argument("--out", default="",
-                    help="where to write the brief (default: DIGESTS/<date>-<hour>-<window>[-keep<N>]-brief.md, numbered "
+                    help="where to write the brief (default: DIGESTS/<date>-<hour>-<window>[-keep<N>]-X-brief.md, numbered "
                          "when that name is taken)")
     ap.add_argument("--keep", type=keep_share, default=None, metavar="PCT",
                     help="keep this share of the whole day, in percent (default: the run's own --keep, if it had one); "
@@ -237,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
         out = Path(args.out)
     else:
         stamp = brief_stamp(now, window_kind(export_text), config.tz) + (f"-keep{keep:g}" if keep else "")
-        out = _unused(digests / f"{stamp}-brief.md")
+        out = _unused(digests / f"{stamp}-X-brief.md")
     out.write_text(brief.markdown, encoding="utf-8")
 
     s = brief.stats

@@ -11,12 +11,13 @@
 # whose name is taken there, or that changed since the report, stays in 1_unverified. Nothing is ever overwritten.
 # A symbolic link anywhere in 1_unverified stops it before anything is scanned or moved.
 #
-# Read later fragments (`*-readlater*.md` at the top of 1_unverified, written beside each brief that has new feed
-# posts) are scanned the same way, and each of their lines must also be one Read later task:
+# The Read later files (feeds-readlater.md and youtube-readlater.md, which vps.sh pull adds new links to; any
+# `*-readlater*.md` at the top of 1_unverified) are scanned the same way, and each of their lines must also be one
+# Read later task, `- [x]` once ticked:
 #   - [ ] [Title](https://...) — Source · 2026-12-09
-# A clean fragment is not moved to 2_verified: after Enter, its tasks whose link is not in Read later.md yet are
-# added at the end of that note (XMD_READLATER_FILE, default 2_verified/Read later.md), and the fragment moves to
-# ~/.xmd-readlater-done (neither scanned nor synced). Nothing already in the note is ever changed: the note is
+# A clean one is not moved to 2_verified: after Enter, its unticked tasks whose link is not in Read later.md yet are
+# added at the end of that note (XMD_READLATER_FILE, default 2_verified/Read later.md), and the file moves to
+# ~/.xmd-readlater-done (neither scanned nor synced), the time added to its name. Nothing already in the note is ever changed: the note is
 # copied byte for byte with the new lines after it, and the copy replaces it in one rename, only if the note is
 # still what the report saw. A fragment with any other line goes to quarantine like any rejected file.
 #
@@ -51,9 +52,7 @@ verified="${XMD_BRIEF_VERIFIED%/}"
 rejected="${XMD_BRIEF_REJECTED%/}"
 note="${XMD_READLATER_FILE:-$verified/Read later.md}"
 done_dir="$HOME/.xmd-readlater-done"
-# one Read later task: the title's [ and ] are escaped (\[ \]) and the link's ( ) [ ] percent-encoded, so the
-# title ends at the first unescaped "](" and the link at the first ")"
-task_shape='^- \[ \] \[([^]\]|\\.)+\]\((https?://[^ ()<>]+)\) — .+$'
+. "$repo/deploy/readlater.sh"  # task_shape: what one Read later task looks like
 
 if [[ -L "$unverified" ]]; then
     echo "ABORT: 1_unverified itself is a symbolic link: $unverified"
@@ -213,7 +212,8 @@ if (( ${#fragments[@]} > 0 )); then
         fi
         while IFS= read -r line || [[ -n "$line" ]]; do
             [[ "$line" =~ $task_shape ]] || continue
-            url="${BASH_REMATCH[2]}"
+            [[ "${BASH_REMATCH[1]}" == " " ]] || continue  # ticked already: read
+            url="${BASH_REMATCH[3]}"
             [[ -z "${known["${url%/}"]:-}" ]] || continue
             known["${url%/}"]=1
             new_lines+=("$line")
@@ -238,10 +238,12 @@ if (( ${#fragments[@]} > 0 )); then
             taken=()
         fi
     fi
-    for i in "${taken[@]}"; do  # done with: kept out of the way, never deleted
+    stamp="$(date +%Y-%m-%d-%H%M%S)"
+    for i in "${taken[@]}"; do  # done with: kept out of the way, never deleted; the same name comes back next time
         rel="${files[$i]}"
+        put="$done_dir/${rel%.md}-$stamp.md"
         mkdir -p -- "$done_dir"
-        if [[ -e "$done_dir/$rel" ]] || ! mv -n -- "$unverified/$rel" "$done_dir/$rel" || [[ -e "$unverified/$rel" ]]; then
+        if [[ -e "$put" ]] || ! mv -n -- "$unverified/$rel" "$put" || [[ -e "$unverified/$rel" ]]; then
             attention+=("$rel  [added to Read later.md, but could not be moved to $done_dir]")
         fi
     done

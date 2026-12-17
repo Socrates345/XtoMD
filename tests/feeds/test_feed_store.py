@@ -7,7 +7,7 @@ from helpers import Web, feed, fixture, resolver
 
 from xmd.core.gate import blocked
 from xmd.feeds import run
-from xmd.feeds.announce import HEADING, PER_FEED, prepare
+from xmd.feeds.announce import HEADING, PER_FEED, _problems, prepare
 from xmd.feeds.briefs import write_briefs
 from xmd.feeds.config import Feed, feed_paths, read_feeds
 from xmd.feeds.fetch import Fetched
@@ -238,3 +238,35 @@ def test_a_database_made_before_the_found_feed_column_is_brought_up_to_date(tmp_
         db.commit()
     rows = FeedStore(tmp_path / "feeds.db").feed_rows()
     assert rows["https://blog.example.org/feed"]["found_url"] == ""
+
+
+def test_a_feed_the_run_had_no_time_for_is_no_failure_and_goes_first_next_time(tmp_path):
+    (tmp_path / "sources").mkdir()
+    (tmp_path / "sources" / "rss.md").write_text("https://blog.example.org/feed\n", encoding="utf-8")
+    config = tmp_path / "sources.yaml"
+    config.write_text(f"storage: {tmp_path / 'xmd.db'}\n", encoding="utf-8")
+    web = Web()
+    web.add("blog.example.org", "/feed", feed(fixture("rss2.xml")))
+    with web.client() as client:
+        late = run.update(config, NOW, client, resolver, run_seconds=0)
+        store = FeedStore(feed_paths(config).db)
+        row = store.feed_rows()[BLOG.url]
+        assert (late.asked, late.not_reached, late.failed) == (0, 1, []) and "1 not reached in time" in late.line()
+        assert row["failures"] == 0 and row["last_fetch_at"] is None and row["next_fetch_at"] is None
+        assert run.update(config, NOW, client, resolver).asked == 1  # at once, no backoff
+
+
+def test_the_feed_asked_longest_ago_is_due_first(tmp_path):
+    feeds = [Feed(url=f"https://blog.example.org/{k}") for k in "abc"]
+    store = _store(tmp_path, *feeds)
+    _fetch(store, feeds[0], when=NOW)
+    _fetch(store, feeds[1], when=NOW - timedelta(hours=3))
+    assert [r["url"][-1] for r in store.due(feeds, NOW)] == ["c", "b", "a"]
+
+
+def test_a_failed_channel_is_named_by_its_handle_and_the_unfetched_are_counted(tmp_path):
+    feeds = [Feed(url=f"https://www.youtube.com/@{n}", platform="youtube") for n in ("gone", "later", "later2")]
+    store = _store(tmp_path, *feeds)
+    store.record(Fetched(url=feeds[0].url, status="error", error="HTTP 404"), None, NOW)
+    text = "\n".join(_problems(feeds, store.feed_rows()))
+    assert "@gone (HTTP 404)" in text and "waiting for their first fetch: 2" in text and "@later" not in text

@@ -54,8 +54,13 @@ case "${words[0]:-}" in
         digests="$(digests_dir)"
         cd "$repo"
         cd "$digests"
-        find . -maxdepth 1 -type f \( -name '*-brief*.md' -o -name '*-readlater*.md' \) -mtime -"$days" -printf '%f\0' \
-            | tar -cf - --null -T -
+        # the Read later fragments too, under their plain names (those of before .readlater/ are beside the briefs)
+        {
+            find . -maxdepth 1 -type f \( -name '*-brief*.md' -o -name '*-readlater*.md' \) -mtime -"$days" -printf '%f\0'
+            if [[ -d .readlater ]]; then
+                find .readlater -maxdepth 1 -type f -name '*-readlater*.md' -mtime -"$days" -printf '%p\0'
+            fi
+        } | tar -cf - --null --transform='s,^\.readlater/,,' -T -
         ;;
     *)
         refuse

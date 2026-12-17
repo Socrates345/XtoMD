@@ -162,7 +162,7 @@ bash deploy/brief.sh 24h
 
 It prints the five steps of `make_brief.py` and takes several minutes. The fetch is the long step: the X backend limits how fast accounts can be read, so it says where it is every 30 seconds (`fetching sources: 40/212, ~3 min left`).
 
-**Check:** the last line starts with `written to digests/` and names a `24h-brief` file.
+**Check:** the last line starts with `written to digests/` and names a `24h-X-brief` file.
 
 ### 2.6 The daily timer
 

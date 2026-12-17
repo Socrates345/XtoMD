@@ -110,6 +110,8 @@ def render(markdown: str) -> str:
             item("ul", m.group(1))
         elif m := _NUMBERED.fullmatch(line):
             item("ol", m.group(1))
+        elif open_list and line[0].isspace():  # the rest of the item above it: a video's thumbnail
+            out[-1] = f"{out[-1].removesuffix('</li>')}<br>{_inline(line.strip())}</li>"
         else:
             if open_list or quote:
                 flush()

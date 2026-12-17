@@ -12,6 +12,11 @@ Block, one line per post, grouped as rss.md groups them (priority feeds first in
     - [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move…
     - [Release 2.0](https://blog.example.org/release-2) — Example Blog
 
+A YouTube channel's video has its thumbnail under its line (the block only, never the fragment):
+
+    - [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel
+      ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
+
 Fragment (`<brief>-readlater.md`), one task per post, which the phone's gate appends to Read later.md:
 
     - [ ] [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · 2026-12-09
@@ -19,22 +24,25 @@ Fragment (`<brief>-readlater.md`), one task per post, which the phone's gate app
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 from ..core.gate import blocked
 from ..core.urls import md_target, web_link
 from ..digest.render import _inline
 from ..ingest.filters import mentions
-from .config import Feed
+from .config import Feed, platform_of
 
 HEADING = "## 📰 New to read"  # the feeds brief's block (deploy/brief.sh counts its posts from it)
 PER_FEED = 10  # lines one feed may take in the block; the rest are counted ("… and 4 more"), and still queued
 IN_BLOCK = 100  # lines the block may take in all
 IN_FRAGMENT = 300  # tasks one fragment may carry
 WITHHELD = "title withheld (blocked pattern)"
+_VIDEO = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/)|youtu\.be/)"
+                    r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
 
 
 @dataclass
@@ -51,13 +59,26 @@ def _host(url: str) -> str:
     return (urlsplit(url).hostname or "").removeprefix("www.")
 
 
+def _handle(feed: Feed) -> str:
+    """A YouTube channel's @name, from the address listed: its site alone would not say which channel it is."""
+    path = unquote(urlsplit(feed.url).path)
+    return path[1:] if platform_of(feed.url) == "youtube" and path.startswith("/@") else ""
+
+
 def _source(feed: Feed, feed_title: str, feed_url: str) -> str:
-    """The name a post is credited to: `name:` in rss.md, else the feed's own title, else its site; escaped, and
-    never one the gate would refuse."""
-    for name in (feed.name, feed_title, _host(feed_url)):
+    """The name a post is credited to: `name:` in rss.md, else the feed's own title, else its channel's @name or
+    its site; escaped, and never one the gate would refuse."""
+    for name in (feed.name, feed_title, _handle(feed), _host(feed_url)):
         if name and not blocked(name):
             return _inline(name, 80)
     return "a feed"
+
+
+def _thumbnail(link: str) -> str:
+    """The picture of the video at `link`, "" if it is no YouTube video. Made from the video's id alone, never taken
+    from the feed, so it can only be YouTube's own; mqdefault (320x180) is the size every video has without bars."""
+    m = _VIDEO.match(link)
+    return f"https://i.ytimg.com/vi/{m.group(1)}/mqdefault.jpg" if m else ""
 
 
 def _title(text: str) -> str:
@@ -75,10 +96,13 @@ def _date(row, tz: ZoneInfo) -> str:
 
 def _problems(feeds: list[Feed], rows: dict) -> list[str]:
     """One line on the feeds whose last fetch failed or that moved: names and our own words only."""
-    failing, moved = [], []
+    failing, moved, waiting = [], [], 0
     for feed in feeds:
         row = rows.get(feed.url)
-        if row is None or not row["last_fetch_at"]:
+        if row is None:
+            continue
+        if not row["last_fetch_at"]:
+            waiting += 1
             continue
         name = _source(feed, row["title"], feed.url)
         if row["last_status"] == "error":
@@ -88,6 +112,8 @@ def _problems(feeds: list[Feed], rows: dict) -> list[str]:
     said = []
     if failing:
         said.append("not fetched: " + ", ".join(failing))
+    if waiting:
+        said.append(f"waiting for their first fetch: {waiting}")
     if moved:
         said.append("moved, update its address in rss.md: " + ", ".join(moved))
     return [f"*Feeds {' · '.join(said)}*"] if said else []
@@ -132,7 +158,8 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, tz: ZoneInfo, hea
                     head = f"[{title}]({md_target(link)})" if link else f"{title} (link withheld)"
                     line = f"- {head} — {source}" + (f" · {subtitle}" if subtitle else "")
                     if not blocked(line):  # a last look, in case escaping ever produced a pattern
-                        group_lines.append(line)
+                        picture = _thumbnail(link) if link and platform_of(feed.url) == "youtube" else ""
+                        group_lines.append(line + (f"\n  ![]({picture})" if picture else ""))  # one item: one post
                         listed += 1
                 if feed.readlater and link and title != WITHHELD and len(out.fragment) < IN_FRAGMENT:
                     task = f"- [ ] [{title}]({md_target(link)}) — {source} · {_date(row, tz)}"

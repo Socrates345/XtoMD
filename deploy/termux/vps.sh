@@ -14,6 +14,9 @@
 # A brief is downloaded once. The names of those already downloaded are kept in ~/.xmd-pulled, outside the folder
 # they go to: a brief moved on from there (verify.sh moves it to 2_verified) must not come back with the next pull.
 # To download one again, delete its line from ~/.xmd-pulled.
+#
+# The links each run queues for Read later come with the briefs, and are added to the one feeds-readlater.md or
+# youtube-readlater.md there, made if missing (deploy/readlater.sh): never a second file.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -22,6 +25,7 @@ if [[ -f "$repo/.env" ]]; then
     . "$repo/.env"
     set +a
 fi
+. "$repo/deploy/readlater.sh"
 host="${XMD_VPS_HOST:-xmd-vps}"
 dest="${XMD_BRIEF_DEST:-$HOME/storage/shared/Documents/xmd-briefs}"
 
@@ -59,10 +63,17 @@ ssh "$host" "${pull[@]}" | tar -xf - -C "$staging"
 shopt -s nullglob
 for brief in "$staging"/*; do
     name="${brief##*/}"
+    merge=1  # readlater_merge's answer: 1, not a file to merge
     if [[ ! -f "$brief" || -L "$brief" ]]; then  # the VPS sends brief files only: anything else is not kept
         echo "  not a file, left out: $name"
     elif grep -qxF -- "$name" "$record"; then
         echo "  already downloaded: $name"
+    elif readlater_merge "$brief" "$dest" || { merge=$?; false; }; then
+        echo "$name" >> "$record"
+        echo "  $merged_into: $merged_count new link(s) (for Read later: run verify-downloaded-briefs)"
+    elif [[ "$merge" -eq 2 ]]; then  # not recorded: the next pull tries again
+        echo "  could not write $merged_into: its new links will come with the next download" >&2
+        [[ "$code" -ne 0 ]] || code=1
     elif [[ -e "$dest/$name" ]]; then  # there already (and maybe annotated since): left as it is
         echo "$name" >> "$record"
         echo "  already there: $name"
