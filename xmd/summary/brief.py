@@ -429,7 +429,6 @@ def build_brief(
     cuts: Cuts | None = None,
     fetch_report: FetchReport | None = None,
     ads: list[FeedItem] | None = None,
-    top: list[str] | None = None,
 ) -> Brief:
     """The brief for the window's `items`, from a run's chunk `records` (see load_run). `mapping` and `repeated`
     come from the frozen export the run read; `levels` are the group levels the run used.
@@ -437,9 +436,7 @@ def build_brief(
     is asked about every text the brief shows word for word (see translate.py): what it translates is shown
     translated, the original quoted under it. `cuts` says what to leave out to keep a share of the day. `ads` are the
     posts the run found to be ads (scripts/run_system.py), left out of `items` by the caller: the brief ends with a
-    link to each. `top` is the feeds' block (xmd/feeds/announce.py), ready-made and escaped: it opens the brief,
-    under its size line, and is put in after everything is counted, so `stats` and every --keep cut are the X part's
-    alone. Given at all (even empty), the brief is titled "Daily brief" rather than "X brief"."""
+    link to each. The feeds and YouTube have briefs of their own (xmd/feeds/briefs.py)."""
     levels = levels or {}
     ads = ads or []
     ad_urls = {i.url for i in ads}
@@ -566,8 +563,7 @@ def build_brief(
     cited = {n for i in kept for n in i.ids}
     regular_posts = sum(1 for r in records if r["tier"] == REGULAR for _ in r["ids"])
     regular_cited = sum(1 for r in records if r["tier"] == REGULAR for n in r["ids"] if n in cited)
-    title = "Daily brief" if top is not None else "X brief"
-    lines = [f"# {title} — {now.strftime('%Y-%m-%d')}", ""]
+    lines = [f"# X brief — {now.strftime('%Y-%m-%d')}", ""]
     estimate_at = len(lines)
     lines.append("")  # the size goes here once the rest is counted
     lines.append("")
@@ -604,8 +600,6 @@ def build_brief(
     lines[estimate_at] = (f"**{size_line(content_lines, total_images)}**" + _fitted_note(cuts, items, tiers)
                           + (f" · [full digest]({full_name})" if full_name else "")
                           + (f" · {fetch_note(fetch_report)}" if fetch_note(fetch_report) else ""))
-    if top:  # after the count: the feeds' block is no part of the day the size line and --keep measure
-        lines[estimate_at + 2:estimate_at + 2] = top + [""]
     if model_line:  # provenance for whoever debugs it, invisible when reading
         lines.append(f"<!-- {model_line} -->")
     return Brief("\n".join(lines) + "\n", {

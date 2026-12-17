@@ -2,6 +2,7 @@
 
     xmd feeds list                       what rss.md lists, with each feed's last fetch
     xmd feeds fetch                      fetch them now (a brief fetches them itself; this is for checking)
+    xmd feeds brief                      fetch them, then write the feeds and YouTube briefs (--no-fetch: write only)
     xmd feeds add https://example.org    find the feed behind an address, show its latest titles, add it to rss.md
     xmd feeds import-opml subs.opml      the rss.md lines for another reader's export (--write to add them)
 """
@@ -18,6 +19,7 @@ from .discover import NoFeed, discover, watch_page
 from .page import check_prefix
 from .fetch import new_client
 from .opml import opml_lines
+from .briefs import write_briefs
 from .run import update
 from .store import FeedStore
 
@@ -27,6 +29,8 @@ def add_parser(sub) -> None:
     feeds = p.add_subparsers(dest="feeds_command", required=True)
     feeds.add_parser("list", help="the feeds rss.md and yt.md list, with their last fetch")
     feeds.add_parser("fetch", help="fetch the feeds now")
+    p_brief = feeds.add_parser("brief", help="fetch the feeds, then write the feeds and YouTube briefs")
+    p_brief.add_argument("--no-fetch", action="store_true", help="write the briefs from what was fetched already")
     p_add = feeds.add_parser("add", help="find the feed behind an address and add it to rss.md")
     p_add.add_argument("address", help="a site, a feed, substack:NAME or youtube:UC...")
     p_add.add_argument("--name", default="", help="the name the brief credits it to (default: the feed's title)")
@@ -79,6 +83,26 @@ def _fetch(config: str, paths: FeedPaths) -> int:
         for failed in report.failed:
             print(f"  {failed}")
         return 1 if report.failed else 0
+    return _with_lock(paths, go)
+
+
+def _brief(args, paths: FeedPaths) -> int:
+    def go() -> int:
+        code = 0
+        if not args.no_fetch:
+            report = update(args.config)
+            print(report.line())
+            for failed in report.failed:
+                print(f"  {failed}")
+        written, failed = write_briefs(args.config)
+        for done in written:
+            print(done.line())
+        for why in failed:
+            print(f"not written, shown again next time: {why}", file=sys.stderr)
+            code = 1
+        if not written and not failed:
+            print("nothing new: no feeds or YouTube brief written")
+        return code
     return _with_lock(paths, go)
 
 
@@ -154,6 +178,8 @@ def run(args) -> int:
         return _list(paths)
     if args.feeds_command == "fetch":
         return _fetch(args.config, paths)
+    if args.feeds_command == "brief":
+        return _brief(args, paths)
     if args.feeds_command == "add":
         return _add(args, paths)
     return _import(args, paths)

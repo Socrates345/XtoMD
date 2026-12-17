@@ -1,4 +1,5 @@
-"""What a brief says about the feeds: the "New to read" block at its top, and the Read later fragment beside it.
+"""What a feeds or YouTube brief says (xmd/feeds/briefs.py): its "New to read" (or "New to watch") block, and the
+Read later fragment beside it.
 
 Both are written from anyone's text, so both go through the same two filters. Escaping (xmd/digest/render.py): a
 title can't open a link, a tag or a heading. The vault gate (xmd/core/gate.py): a title, subtitle or name holding one
@@ -29,7 +30,7 @@ from ..digest.render import _inline
 from ..ingest.filters import mentions
 from .config import Feed
 
-HEADING = "## 📰 New to read"
+HEADING = "## 📰 New to read"  # the feeds brief's block (deploy/brief.sh counts its posts from it)
 PER_FEED = 10  # lines one feed may take in the block; the rest are counted ("… and 4 more"), and still queued
 IN_BLOCK = 100  # lines the block may take in all
 IN_FRAGMENT = 300  # tasks one fragment may carry
@@ -43,6 +44,7 @@ class Announcement:
     announced: list[int] = field(default_factory=list)  # entry ids to mark once the brief is written
     queued: list[int] = field(default_factory=list)  # entry ids the fragment carries
     shown: int = 0  # posts the block lists or counts
+    sources: int = 0  # feeds (or channels) those posts come from
 
 
 def _host(url: str) -> str:
@@ -91,9 +93,10 @@ def _problems(feeds: list[Feed], rows: dict) -> list[str]:
     return [f"*Feeds {' · '.join(said)}*"] if said else []
 
 
-def prepare(pending: list, feeds: list[Feed], feed_rows: dict, tz: ZoneInfo) -> Announcement:
-    """The block and the fragment for the posts in `pending` (FeedStore.pending()) of the feeds rss.md lists now.
-    A post of a feed no longer listed waits (it is announced if the feed comes back, forgotten otherwise)."""
+def prepare(pending: list, feeds: list[Feed], feed_rows: dict, tz: ZoneInfo, heading: str = HEADING) -> Announcement:
+    """The block (under `heading`) and the fragment for the posts in `pending` (FeedStore.pending()) of `feeds`.
+    A post of a feed not in `feeds` waits: one no longer listed is announced if it comes back, forgotten otherwise;
+    one of the other brief's kind (briefs.py gives each its own feeds) is left to that brief."""
     out = Announcement()
     order = {f.url: k for k, f in enumerate(feeds)}
     by_url = {f.url: f for f in feeds}
@@ -137,6 +140,7 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, tz: ZoneInfo) -> 
                         out.fragment.append(task)
                         out.queued.append(row["id"])
             out.shown += len(rows)
+            out.sources += 1
             if len(rows) > listed:
                 group_lines.append(f"- … and {len(rows) - listed} more from {source}"
                                    + (" (in Read later)" if feed.readlater else ""))
@@ -146,7 +150,7 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, tz: ZoneInfo) -> 
             lines += group_lines
     problems = _problems(feeds, feed_rows)
     if out.shown or problems:
-        out.block = [f"{HEADING} — {out.shown}" if out.shown else f"{HEADING} — nothing new", ""] + lines
+        out.block = [f"{heading} — {out.shown}" if out.shown else f"{heading} — nothing new", ""] + lines
         if problems:
             out.block += ([""] if lines else []) + problems
     return out

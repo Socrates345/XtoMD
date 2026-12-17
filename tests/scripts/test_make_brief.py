@@ -50,6 +50,12 @@ class World:
         self.feeds_error: Exception | None = None
         monkeypatch.setattr(make_brief, "feeds", SimpleNamespace(listed=lambda path: self.feeds_listed,
                                                                  update=self._feeds_update))
+        monkeypatch.setattr(make_brief, "feed_briefs", SimpleNamespace(write_briefs=self._feed_briefs))
+
+    def _feed_briefs(self, path):
+        self.calls.append(("feed-briefs", path))
+        done = SimpleNamespace(line=lambda: "feeds: 3 new in 2026-09-21-10am-feeds-brief.md")
+        return [done], []
 
     def _feeds_update(self, path):
         self.calls.append(("feeds", path))
@@ -419,16 +425,26 @@ def test_without_a_share_kept_the_size_is_left_to_run_system(monkeypatch, tmp_pa
     assert "--keep" not in world.call("run_system")[1] and "--compression" not in world.call("run_system")[1]
 
 
-def test_the_feeds_are_fetched_right_after_the_tweets_when_rss_md_lists_any(monkeypatch, tmp_path, capsys):
+def test_the_feeds_and_their_briefs_come_first_when_rss_md_lists_any(monkeypatch, tmp_path, capsys):
     world = World(monkeypatch, tmp_path)
     world.feeds_listed = True
 
     assert make_brief.main(["--24h"]) == 0
-    assert world.steps == ["warm-up", "fetch", "feeds", "digest", "run_system", "assemble"]
-    assert "3 new post(s)" in capsys.readouterr().out
+    assert world.steps == ["feeds", "feed-briefs", "warm-up", "fetch", "digest", "run_system", "assemble"]
+    out = capsys.readouterr().out
+    assert "3 new post(s)" in out and "3 new in 2026-09-21-10am-feeds-brief.md" in out
     world.calls.clear()
     assert make_brief.main(["--24h", "--no-fetch"]) == 0
-    assert "feeds" not in world.steps
+    assert "feeds" not in world.steps and "feed-briefs" in world.steps  # written from what was fetched before
+
+
+def test_the_feeds_briefs_are_written_even_when_the_model_is_down(monkeypatch, tmp_path):
+    world = World(monkeypatch, tmp_path)
+    world.feeds_listed = True
+    world.down_polls = 10**6
+
+    assert make_brief.main(["--24h", "--wait", "0"]) == 1
+    assert world.steps[:2] == ["feeds", "feed-briefs"] and "fetch" not in world.steps
 
 
 def test_feeds_that_fail_altogether_never_stop_the_brief(monkeypatch, tmp_path, capsys):
@@ -437,5 +453,5 @@ def test_feeds_that_fail_altogether_never_stop_the_brief(monkeypatch, tmp_path, 
     world.feeds_error = RuntimeError("database is locked")
 
     assert make_brief.main(["--24h"]) == 0
-    assert world.steps == ["warm-up", "fetch", "feeds", "digest", "run_system", "assemble"]
-    assert "feeds: not fetched (RuntimeError: database is locked)" in capsys.readouterr().out
+    assert world.steps == ["feeds", "warm-up", "fetch", "digest", "run_system", "assemble"]
+    assert "feeds: no feeds brief this time (RuntimeError: database is locked)" in capsys.readouterr().out

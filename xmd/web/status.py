@@ -1,6 +1,6 @@
 """What the page shows, read fresh for each view and never written: the last X fetch and its report, each feed's
-last fetch, the newest brief and its size line, when the timer runs next, whether a brief is being made, and
-whether each key is set (never what it is)."""
+last fetch, the newest brief of each kind (X, feeds, YouTube) and its size line, when the timer runs next, whether a
+brief is being made, and whether each key is set (never what it is)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from ..core.config import (TWEETAPI_API_KEY_ENV_VAR, X_API_KEY_ENV_VAR, read_dig
 from ..core.envfile import keys_set
 from ..core.locks import is_running
 from ..core.models import FetchReport
+from ..feeds.briefs import kind_of
 from ..feeds.config import expand, expand_channel, platform_of
 from ..feeds.store import FeedStore
 from ..summary.engine import API_KEY_ENV_VAR
@@ -26,6 +27,16 @@ TIMER = "xmd-brief.timer"
 MAX_BRIEF = 1_500_000  # characters (briefs measured up to ~1 MB) of the newest brief the page shows; a longer one is cut, and says so
 KEYS = (X_API_KEY_ENV_VAR, TWEETAPI_API_KEY_ENV_VAR, API_KEY_ENV_VAR)
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+BRIEF_KINDS = {"x": "X", "feeds": "Feeds", "youtube": "YouTube"}  # kind -> its name on the page, in the page's order
+
+
+@dataclass
+class BriefInfo:
+    """The newest brief of one kind."""
+    name: str = ""
+    at: str = ""  # "YYYY-MM-DD HH:MM" on the page's clock
+    size: str = ""  # its size line, links and bold taken out
+    text: str = ""  # the brief itself, for its reading page (MAX_BRIEF characters at most)
 
 
 @dataclass
@@ -70,13 +81,15 @@ class Status:
     channels: list[FeedState] = field(default_factory=list)  # yt.md's
     x_fetched_at: str = ""
     x_report: FetchReport | None = None
-    brief_name: str = ""
-    brief_at: str = ""
-    brief_size: str = ""
-    brief_text: str = ""  # the newest brief itself, for its reading page (MAX_BRIEF characters at most)
+    briefs: dict[str, BriefInfo] = field(default_factory=dict)  # kind (BRIEF_KINDS) -> its newest brief, if any
     next_run: str = ""
     running: bool = False
     keys: dict[str, bool] = field(default_factory=dict)
+
+    @property
+    def latest_at(self) -> str:
+        """When the newest brief of any kind was written ("" with none)."""
+        return max((b.at for b in self.briefs.values()), default="")
 
 
 def _meta(db: Path) -> dict[str, str]:
@@ -103,26 +116,26 @@ def next_run(run=subprocess.run) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def _newest_brief(digests: Path, tz: tzinfo) -> tuple[str, str, str]:
-    briefs = sorted(digests.glob("*-brief*.md"), key=lambda p: p.stat().st_mtime) if digests.exists() else []
-    if not briefs:
-        return "", "", ""
-    newest = briefs[-1]
-    with newest.open(encoding="utf-8", errors="replace") as f:
-        head = [next(f, "") for _ in range(3)]
-    size = head[2].strip() if head[2].startswith("**") else ""
-    size = _LINK.sub(r"\1", size).replace("**", "")
-    at = datetime.fromtimestamp(newest.stat().st_mtime, tz).strftime("%Y-%m-%d %H:%M")
-    return newest.name, at, size
-
-
-def _brief_text(digests: Path, name: str) -> str:
-    """The newest brief's text, cut at MAX_BRIEF characters ("" when there is none)."""
-    if not name:
-        return ""
-    with (digests / name).open(encoding="utf-8", errors="replace") as f:
-        text = f.read(MAX_BRIEF + 1)
-    return text if len(text) <= MAX_BRIEF else text[:MAX_BRIEF] + "\n\n*(cut here: the brief is longer than this page shows)*\n"
+def _newest_briefs(digests: Path, tz: tzinfo) -> dict[str, BriefInfo]:
+    """The newest brief of each kind (by file name: xmd/feeds/briefs.py), with its size line and text."""
+    found = sorted(digests.glob("*-brief*.md"), key=lambda p: p.stat().st_mtime) if digests.exists() else []
+    newest = {kind_of(path.name): path for path in found}  # the last of each kind wins
+    out = {}
+    for kind in BRIEF_KINDS:
+        if kind not in newest:
+            continue
+        path = newest[kind]
+        with path.open(encoding="utf-8", errors="replace") as f:
+            head = [next(f, "") for _ in range(3)]
+            f.seek(0)
+            text = f.read(MAX_BRIEF + 1)
+        size = head[2].strip() if head[2].startswith("**") else ""
+        size = _LINK.sub(r"\1", size).replace("**", "")
+        at = datetime.fromtimestamp(path.stat().st_mtime, tz).strftime("%Y-%m-%d %H:%M")
+        if len(text) > MAX_BRIEF:
+            text = text[:MAX_BRIEF] + "\n\n*(cut here: the brief is longer than this page shows)*\n"
+        out[kind] = BriefInfo(path.name, at, size, text)
+    return out
 
 
 def local_time(stored: str, tz: tzinfo) -> str:
@@ -188,8 +201,7 @@ def read_status(config: str | Path, run=subprocess.run) -> Status:
     meta = _meta(storage)
     status.x_fetched_at = local_time(meta["last_run_at"], tz) if meta.get("last_run_at") else ""
     status.x_report = FetchReport.from_json(meta.get("last_fetch_report", ""))
-    status.brief_name, status.brief_at, status.brief_size = _newest_brief(digests, tz)
-    status.brief_text = _brief_text(digests, status.brief_name)
+    status.briefs = _newest_briefs(digests, tz)
     status.next_run = next_run_on(next_run(run), tz)
     status.running = is_running(digests)
     # only the key of the X backend in use (the other one is not needed), set in the environment, .env or sources.yaml

@@ -8,7 +8,8 @@ from helpers import Web, feed, fixture, resolver
 from xmd.core.gate import blocked
 from xmd.feeds import run
 from xmd.feeds.announce import HEADING, PER_FEED, prepare
-from xmd.feeds.config import Feed
+from xmd.feeds.briefs import write_briefs
+from xmd.feeds.config import Feed, feed_paths, read_feeds
 from xmd.feeds.fetch import Fetched
 from xmd.feeds.parse import Entry, Parsed
 from xmd.feeds.store import FeedStore
@@ -120,13 +121,22 @@ def test_only_hide_and_duplicates_across_feeds_are_marked_but_not_shown(tmp_path
     assert out.shown == 1 and len(out.announced) == 3 and len(out.fragment) == 1
 
 
-def test_update_then_announce_then_commit_end_to_end(tmp_path):
+def announce(config):
+    """What the next feeds brief would say, nothing marked: the posts still wait."""
+    paths = feed_paths(config)
+    if not paths.db.exists():
+        return prepare([], [], {}, PARIS)
+    store = FeedStore(paths.db)
+    return prepare(store.pending(), read_feeds(paths), store.feed_rows(), PARIS)
+
+
+def test_update_then_a_feeds_brief_end_to_end(tmp_path):
     (tmp_path / "sources").mkdir()
     (tmp_path / "sources" / "rss.md").write_text(
         "https://blog.example.org/feed\nsubstack:example | name:Example Econ\nhttps://inside.example.org/feed\n",
         encoding="utf-8")
     config = tmp_path / "sources.yaml"
-    config.write_text(f"storage: {tmp_path / 'xmd.db'}\n", encoding="utf-8")
+    config.write_text(f"storage: {tmp_path / 'xmd.db'}\ndigest_dir: {tmp_path / 'digests'}\n", encoding="utf-8")
     web = Web()
     web.add("blog.example.org", "/feed", lambda r: httpx.Response(304) if r.headers.get("if-none-match")
             else feed(fixture("rss2.xml"), etag='"v1"'))
@@ -135,10 +145,14 @@ def test_update_then_announce_then_commit_end_to_end(tmp_path):
         report = run.update(config, NOW, client, resolver)
     assert (report.listed, report.asked, report.new) == (3, 3, 2) and report.failed == \
         ["https://inside.example.org/feed: blocked address"]
-    shown = run.announcement(config, PARIS)
-    assert shown.block[0] == f"{HEADING} — 2" and len(shown.fragment) == 2
-    run.commit(config, shown, NOW)
-    assert run.announcement(config, PARIS).shown == 0
+    assert announce(config).shown == 2
+    written, failed = write_briefs(config, NOW)
+    assert failed == [] and [(w.kind, w.shown, w.queued) for w in written] == [("feeds", 2, 2)]
+    lines = written[0].brief.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "# Feeds brief — 2026-12-09" and lines[2] == "**2 new from 2 feeds**"
+    assert lines[4] == f"{HEADING} — 2"
+    assert written[0].brief.name.endswith("-feeds-brief.md") and written[0].fragment.name.endswith("-feeds-readlater.md")
+    assert announce(config).shown == 0 and write_briefs(config, NOW) == ([], [])  # said once
     with web.client() as client:
         again = run.update(config, NOW + timedelta(minutes=30), client, resolver)
     assert again.unchanged == 1 and again.asked == 2  # the blocked one is backing off
@@ -148,7 +162,7 @@ def test_without_a_feed_list_nothing_happens_and_no_database_is_made(tmp_path):
     config = tmp_path / "sources.yaml"
     config.write_text(f"storage: {tmp_path / 'xmd.db'}\n", encoding="utf-8")
     assert run.update(config, NOW).listed == 0
-    assert run.announcement(config, PARIS).block == []
+    assert announce(config).block == [] and write_briefs(config, NOW) == ([], [])
     assert not (tmp_path / "feeds.db").exists()
 
 
@@ -198,7 +212,7 @@ def test_a_site_with_no_feed_has_its_page_watched_and_a_link_that_appears_later_
     with web.client() as client:
         again = run.update(config, NOW + timedelta(days=1), client, resolver)
     assert again.new == 1 and [r.url.path for r in web.seen] == ["/"]  # read as a page, no lookup again
-    assert "A fourth one" in "\n".join(run.announcement(config, PARIS).block)
+    assert "A fourth one" in "\n".join(announce(config).block)
 
 
 def test_a_page_with_neither_feed_nor_posts_fails_and_says_why_and_from_where(tmp_path):

@@ -30,16 +30,19 @@
   </div>
   {% if s %}
   <section class="card brief-card">
+    {% for kind, label in kinds.items() %}{% set b = s.briefs.get(kind) %}
     <div class="part">
       <div>
-        <div class="line"><small>Latest brief</small> <span class="value">{% if s.brief_name %}{{ s.brief_at }}{% else %}none yet{% endif %}</span></div>
-        {% if s.running %}<div class="size ok">● a brief is being made</div>{% elif s.brief_name and s.brief_size %}<div class="size">{{ s.brief_size }}</div>{% endif %}
+        <div class="line"><small>{{ label }} brief</small> <span class="value">{% if b %}{{ b.at }}{% else %}none yet{% endif %}</span></div>
+        {% if b and b.size %}<div class="size">{{ b.size }}</div>{% endif %}
       </div>
-      {% if s.brief_name %}<a class="button" href="/brief">Read the latest brief</a>{% endif %}
+      {% if b %}<a class="button" href="/brief/{{ kind }}">Read</a>{% endif %}
     </div>
+    {% endfor %}
     <div class="part">
       <div>
-        <div class="line"><small>Next brief</small> <span class="value">{% if until %}in {{ until.left }}{% else %}{{ s.next_run or "no timer" }}{% endif %}</span></div>
+        <div class="line"><small>Next briefs</small> <span class="value">{% if until %}in {{ until.left }}{% else %}{{ s.next_run or "no timer" }}{% endif %}</span></div>
+        {% if s.running %}<div class="size ok">● briefs are being made</div>{% endif %}
         {% if until %}<div class="line size">at {{ s.next_run[11:] or s.next_run }}{% if until.pct is not none %} <progress max="100" value="{{ until.pct }}" title="{{ until.pct }}% of the wait since the latest brief, due {{ s.next_run }}">{{ until.pct }}%</progress>{% endif %}</div>{% endif %}
       </div>
     </div>
@@ -124,7 +127,7 @@
 {% set rss_feeds = s.feeds|rejectattr("kind", "equalto", "youtube")|list %}
 <section class="card src src-feeds">
   <h2>Feeds <span class="total">{{ rss_feeds|length }} <small>feeds</small></span></h2>
-  <p class="meta">Substack, blogs, RSS</p>
+  <p class="meta">Substack, blogs, RSS · new posts go to the Feeds brief</p>
   {% call(f) grouped(rss_feeds, "section", "no feed yet") %}{% set line = f.line %}
     <li><span>@{{ f.handle }} <span class="kind">{{ f.kind }}</span>{% if f.kind == "website" and f.title %} <span class="dim">{{ f.title }}</span>{% endif %} <span class="{% if f.ok is false %}bad{% else %}dim{% endif %}">{{ f.state }}</span>{% if f.moved_to %} <span class="bad">moved to {{ f.moved_to }}</span>{% endif %}</span>
       {% if not remote %}<form method="post" action="/do/feed-remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sha" value="{{ s.feed_list.sha }}"><input type="hidden" name="index" value="{{ line.index }}"><input type="hidden" name="line" value="{{ line.text }}"><button class="small">remove</button></form>{% endif %}</li>
@@ -138,7 +141,7 @@
     <datalist id="feed-groups">{% for g in s.feed_list.groups %}<option value="{{ g }}">{% endfor %}</datalist>
     <button>Subscribe</button>
   </form>
-  <form method="post" action="/do/fetch-feeds"><input type="hidden" name="csrf" value="{{ csrf }}"><button {% if s.running %}disabled{% endif %}>Fetch feeds now</button></form>
+  <form method="post" action="/do/fetch-feeds"><input type="hidden" name="csrf" value="{{ csrf }}"><button {% if s.running %}disabled{% endif %} title="Fetch the feeds and channels, then write the Feeds and YouTube briefs of what is new">Fetch &amp; make their briefs now</button></form>
   {% endif %}
 </section>
 
@@ -166,7 +169,7 @@
     <button>Follow</button>
   </form>
   {% endif %}
-  <p class="hint">Its feed is found at the first fetch ("Fetch feeds now"); new videos join the brief's "New to read".</p>
+  <p class="hint">Its feed is found at the first fetch; new videos go to the YouTube brief.</p>
 </section>
 
 </div>

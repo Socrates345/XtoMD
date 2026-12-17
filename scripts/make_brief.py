@@ -1,5 +1,6 @@
-"""From a fresh fetch to the brief in one command: `xmd fetch` (and the feeds of sources/rss.md), `xmd digest`,
-`run_system.py`, `assemble_brief.py`.
+"""From a fresh fetch to the brief in one command: `xmd fetch`, `xmd digest`, `run_system.py`, `assemble_brief.py`.
+First, before the model is even asked for, the feeds of sources/rss.md and yt.md are fetched and get briefs of their
+own (the feeds brief and the YouTube brief, xmd/feeds/briefs.py): no model, and nothing of the X part can stop them.
 
     python scripts\\make_brief.py --24h                # the last 24 hours, with qwen/qwen3.5-9b
     python scripts\\make_brief.py --since-last-run     # only what is new since your last digest
@@ -40,9 +41,9 @@ import assemble_brief  # noqa: E402  (the scripts next to this one)
 import run_system  # noqa: E402
 
 try:  # the feeds need feedparser: without it (a checkout updated without `pip install -e .`) the X brief is made alone
-    from xmd.feeds import run as feeds  # noqa: E402
+    from xmd.feeds import briefs as feed_briefs, run as feeds  # noqa: E402
 except ImportError:
-    feeds = None
+    feeds = feed_briefs = None
 from xmd import cli  # noqa: E402
 from xmd.core.config import load_config  # noqa: E402
 from xmd.summary.engine import (  # noqa: E402
@@ -85,19 +86,27 @@ def wait_for_server(base_url: str, api_key: str, wait: float) -> list[str] | Non
     raise EngineError(f"{base_url} did not answer within {wait:.0f} s")
 
 
-def fetch_feeds(config_path: str) -> None:
-    """The feeds of sources/rss.md, fetched with the tweets. Nothing here can stop the brief: a feed that fails is a
-    line in the output (and in the brief's block), and the X part goes on."""
+def fetch_feeds(config_path: str, fetch: bool = True) -> None:
+    """The feeds of sources/rss.md and yt.md, fetched, then their own two briefs (feeds, YouTube: xmd/feeds/briefs.py),
+    written before the X part so that a day with no tweets, or a model that is down, still has them. Nothing here can stop the X brief: a feed that fails is a line in the output, and the X part goes on."""
     if feeds is None or not feeds.listed(config_path):
         return
+    print("[feeds] the feeds and YouTube briefs")
     try:
-        report = feeds.update(config_path)
+        if fetch:
+            report = feeds.update(config_path)
+            print(report.line())
+            for failed in report.failed:
+                print(f"  {failed}")
+        written, failed = feed_briefs.write_briefs(config_path)
     except Exception as exc:  # noqa: BLE001  (anything: the X brief must still be made)
-        print(f"feeds: not fetched ({type(exc).__name__}: {str(exc)[:120]})")
+        print(f"feeds: no feeds brief this time ({type(exc).__name__}: {str(exc)[:120]})")
         return
-    print(report.line())
-    for failed in report.failed:
-        print(f"  {failed}")
+    for done in written:
+        print(done.line())
+    for why in failed:
+        print(f"feeds: not written, shown again next time: {why}")
+    print()
 
 
 def _runs(runs_dir: Path) -> set[str]:
@@ -139,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     digests = config.digest_dir
 
     local = on_this_machine(args.base_url)
+    fetch_feeds(args.config, fetch=not args.no_fetch)
     print("[1/5] LM Studio" if local else "[1/5] model server")
     wanted = args.model or DEFAULT_MODEL
     try:
@@ -175,7 +185,6 @@ def main(argv: list[str] | None = None) -> int:
         print("skipped (--no-fetch)")
     else:
         cli.main(["--config", args.config, "fetch"])
-        fetch_feeds(args.config)
 
     print(f"\n[3/5] digest, {WINDOW_WORDS[args.window]}")
     since = cli.digest_cursor(config)

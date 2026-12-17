@@ -1,5 +1,5 @@
 // The YouTube channels you follow, one per line: same grammar as rss.md (groups, name:, priority:, readlater:, only:, hide:).
-// Their new videos join the daily brief's "New to read" (docs/usage.md#feeds).
+// Their new videos go to the daily YouTube brief ("New to watch") (docs/usage.md#feeds).
 // Every line here is a comment: take the "//" off a line to follow that channel, or add your own.
 //
 // A channel is:

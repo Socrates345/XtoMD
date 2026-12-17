@@ -389,11 +389,27 @@ def test_the_latest_brief_is_read_on_its_own_page_its_markup_kept_and_nothing_it
     (world["tmp"] / "digests" / "2026-12-16-6pm-24h-brief.md").write_text(
         '# Brief\n\n**12 posts**\n\n<a id="Top news"></a>\n## Top news\n\n- [a post](https://x.com/a/status/1)'
         " <script>alert(1)</script> [bad](javascript:alert(1))\n", encoding="utf-8")
-    assert 'href="/brief"' in client.get("/").text
+    assert 'href="/brief/x"' in client.get("/").text
     page = client.get("/brief").text
     assert "<h2>Top news</h2>" in page and '<a id="Top news"></a>' in page
     assert 'href="https://x.com/a/status/1"' in page and "<strong>12 posts</strong>" in page
     assert "<script>" not in page and "&lt;script&gt;" in page and "javascript:" not in page
+
+
+def test_the_feeds_and_youtube_briefs_are_read_on_pages_of_their_own(world):
+    client = _login(world)
+    assert client.get("/brief/feeds").status_code == 404 and client.get("/brief/other").status_code == 404
+    digests = world["tmp"] / "digests"
+    (digests / "2026-12-16-6pm-24h-brief.md").write_text("# X brief\n\n**12 posts**\n", encoding="utf-8")
+    (digests / "2026-12-16-6pm-feeds-brief.md").write_text(
+        "# Feeds brief — 2026-12-16\n\n**1 new from 1 feed**\n\n## 📰 New to read — 1\n\n- [A post](https://blog.example.org/a)\n",
+        encoding="utf-8")
+    home = client.get("/").text
+    assert 'href="/brief/x"' in home and 'href="/brief/feeds"' in home and 'href="/brief/youtube"' not in home
+    assert "1 new from 1 feed" in home and "YouTube brief" in home
+    page = client.get("/brief/feeds").text
+    assert "Feeds brief" in page and 'href="https://blog.example.org/a"' in page
+    assert "12 posts" in client.get("/brief").text  # /brief is still the X brief
 
 
 def test_a_feed_without_a_group_is_listed_under_its_kind(world):

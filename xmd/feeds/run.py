@@ -1,5 +1,5 @@
-"""The feeds' two moments in a brief's life: fetch (make_brief.py, or `xmd feeds fetch`), then announce and mark
-(assemble_brief.py, once the brief file exists: what a brief failed to write is shown again next time).
+"""Fetching the feeds (make_brief.py, `xmd feeds fetch` or `xmd feeds brief`); what they hold new then goes to the
+feeds and YouTube briefs (briefs.py), never to the X brief.
 
 Nothing here needs the X key, and nothing here may stop a brief: a feed that fails is reported, and the X part goes
 on.
@@ -12,11 +12,9 @@ import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import httpx
 
-from .announce import Announcement, prepare
 from .config import feed_paths, read_feeds
 from .discover import NoFeed, discover
 from .fetch import RUN_SECONDS, Fetched, fetch_many, fetch_one, new_client
@@ -154,23 +152,5 @@ def _look_up(fetched: Fetched, asked: str, client: httpx.Client, resolver: Resol
 
 
 def listed(config_path: str | Path = "sources.yaml") -> bool:
-    """Whether rss.md or yt.md lists any feed (the brief is then a "Daily brief", with the feeds' block when there is news)."""
+    """Whether rss.md or yt.md lists any feed."""
     return bool(read_feeds(feed_paths(config_path)))
-
-
-def announcement(config_path: str | Path, tz: ZoneInfo) -> Announcement:
-    """What the next brief says about the feeds (nothing if no feed is listed or none was ever fetched)."""
-    paths = feed_paths(config_path)
-    feeds = read_feeds(paths)
-    if not feeds or not paths.db.exists():
-        return Announcement()
-    store = FeedStore(paths.db)
-    return prepare(store.pending(), feeds, store.feed_rows(), tz)
-
-
-def commit(config_path: str | Path, announced: Announcement, now: datetime | None = None) -> None:
-    """Mark what a written brief announced and queued, so the next brief doesn't say it again."""
-    if not announced.announced:
-        return
-    FeedStore(feed_paths(config_path).db).mark(announced.announced, announced.queued,
-                                               now or datetime.now(timezone.utc))

@@ -27,7 +27,7 @@ from ..feeds.fetch import new_client
 from .brief_view import render as render_brief
 from .security import COOKIE, Guard, Refused, Sessions, check_post
 from .sources_edit import Conflict, Invalid, add, check_group, check_handle, remove
-from .status import TIMER, read_status
+from .status import BRIEF_KINDS, TIMER, read_status
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -37,7 +37,7 @@ MESSAGES = {
     "added": "Added.",
     "removed": "Removed.",
     "run": "A brief is being made: it takes a few minutes, reload to see it.",
-    "fetching": "The feeds are being fetched: reload in a minute.",
+    "fetching": "The feeds are being fetched and their briefs made: reload in a minute.",
     "busy": "A brief is being made right now: try again in a few minutes.",
     "refreshed": "Refreshed.",
 }
@@ -135,7 +135,8 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
             s=state, csrf=sessions.csrf[session], error=error, remote=remote,
             made_at=_hhmm(remote.made_at, tz) if remote and remote.made_at else "",
             clock=clock_now(tz),
-            until=until_next(state.next_run, state.brief_at, tz) if state else {},
+            kinds=BRIEF_KINDS,
+            until=until_next(state.next_run, state.latest_at, tz) if state else {},
             loaded_at=_hhmm(remote.loaded_at, tz) if remote and remote.loaded_at else "",
             message=MESSAGES.get(request.query_params.get("done", ""), ""),
             at=at if TIME.fullmatch(at) else "", schedule=schedule_command(at, zone) if at else "", zone=zone,
@@ -159,16 +160,21 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
         return page(request, session)
 
     async def brief(request: Request):
-        """The newest brief, to read: this machine's, or the VPS's as its last snapshot carried it."""
+        """The newest brief of a kind (X, feeds, YouTube; /brief is X's), to read: this machine's, or the VPS's as
+        its last snapshot carried it."""
         if gate(request) is None:
             return message("Not logged in: open the link the UI printed when it started.", 401)
+        kind = request.path_params.get("kind", "x")
+        if kind not in BRIEF_KINDS:
+            return message("no such brief", 404)
         state = remote.snapshot if remote is not None else read_status(config)
-        if state is None or not state.brief_text:
-            return message("No brief to read yet." if state is None or not state.brief_name else
+        newest = state.briefs.get(kind) if state is not None else None
+        if newest is None or not newest.text:
+            return message(f"No {BRIEF_KINDS[kind]} brief to read yet." if newest is None else
                            "The VPS sent no brief: update its code (docs/remote.md), then Refresh.", 404)
         html = templates.get_template("brief.html").render(
-            name=state.brief_name, at=state.brief_at, size=state.brief_size,
-            body=Markup(await run_in_threadpool(render_brief, state.brief_text)))
+            name=newest.name, at=newest.at, size=newest.size, kind=BRIEF_KINDS[kind],
+            body=Markup(await run_in_threadpool(render_brief, newest.text)))
         return HTMLResponse(html)
 
     async def login(request: Request):
@@ -254,7 +260,7 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
                 if is_running(digests):
                     done = "busy"
                 else:
-                    launch([sys.executable, "-m", "xmd.cli", "--config", str(config.resolve()), "feeds", "fetch"],
+                    launch([sys.executable, "-m", "xmd.cli", "--config", str(config.resolve()), "feeds", "brief"],
                            digests / ".ui-feeds.log")
                     done = "fetching"
             else:
@@ -271,6 +277,7 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
         Route("/", index, methods=["GET"]),
         Route("/login", login, methods=["GET"]),
         Route("/brief", brief, methods=["GET"]),
+        Route("/brief/{kind}", brief, methods=["GET"]),
         Route("/style.css", style, methods=["GET"]),
         Route("/do/{action}", act, methods=["POST"]),
     ])

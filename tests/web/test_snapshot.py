@@ -57,9 +57,9 @@ def test_what_the_vps_sends_is_what_the_laptop_shows(config):
     assert [(f.key, f.state, f.ok, f.line.index) for f in back.feeds] == [
         (f.key, f.state, f.ok, f.line.index) for f in status.feeds]
     assert back.x_report == status.x_report
-    for name in ("x_fetched_at", "brief_name", "brief_at", "brief_size", "next_run", "running", "keys"):
+    for name in ("x_fetched_at", "briefs", "next_run", "running", "keys"):
         assert getattr(back, name) == getattr(status, name)
-    assert back.brief_size == "12 posts · 3 sections"
+    assert back.briefs["x"].size == "12 posts · 3 sections"
 
 
 def test_keys_travel_as_set_or_not_never_as_values(config):
@@ -95,7 +95,9 @@ def _broken(config, change):
     lambda r: r.update(made_at="yesterday"),
     lambda r: r.update(running="yes"),
     lambda r: r.update(next_run=["a"]),
-    lambda r: r.update(brief_name="x" * 5000),
+    lambda r: r["briefs"]["x"].update(name="x" * 5000),
+    lambda r: r["briefs"].update(other={"name": "", "at": "", "size": "", "text": ""}),
+    lambda r: r.update(briefs=[]),
     lambda r: r["x_list"].update(text=None),
     lambda r: r["x_list"].update(newline="\r"),
     lambda r: r["x_list"].update(sha="not-hex!"),
@@ -177,13 +179,22 @@ def test_only_the_key_of_the_backend_in_use_is_shown_and_sources_yaml_counts(con
     assert "SECRET-VALUE-456" not in to_json(_status(config), MADE)
 
 
-def test_the_newest_brief_travels_whole_and_an_old_vps_sending_none_is_fine(config):
+def test_the_newest_brief_of_each_kind_travels_whole_and_an_old_vps_sending_less_is_fine(config, tmp_path):
+    (tmp_path / "digests" / "2026-12-15-6pm-feeds-brief.md").write_text(
+        "# Feeds brief — 2026-12-15\n\n**2 new from 1 feed**\n", encoding="utf-8")
     status = _status(config)
-    assert "# Brief" in status.brief_text
+    assert sorted(status.briefs) == ["feeds", "x"] and "# Brief" in status.briefs["x"].text
+    assert status.briefs["feeds"].size == "2 new from 1 feed"
     back, _ = from_json(to_json(status, MADE))
-    assert back.brief_text == status.brief_text
-    back, _ = from_json(_broken(config, lambda r: r.pop("brief_text")))
-    assert back.brief_text == "" and back.brief_name
+    assert back.briefs == status.briefs
+    raw = json.loads(to_json(status, MADE))
+    assert raw["brief_name"] == "2026-12-15-6pm-24h-brief.md"  # what a laptop from before the feeds' briefs reads
+
+    def old(r):  # a VPS from before the feeds' own briefs, and before the reading page
+        r.pop("briefs")
+        r.pop("brief_text")
+    back, _ = from_json(_broken(config, old))
+    assert list(back.briefs) == ["x"] and back.briefs["x"].text == "" and back.briefs["x"].name
 
 
 def test_every_time_is_shown_on_the_configured_clock_paris_by_default():

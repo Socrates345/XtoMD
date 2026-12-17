@@ -18,7 +18,7 @@ from pathlib import Path
 
 from ..core.models import FetchReport
 from .sources_edit import Listing
-from .status import KEYS, MAX_BRIEF, FeedState, Status, read_status
+from .status import BRIEF_KINDS, KEYS, MAX_BRIEF, BriefInfo, FeedState, Status, read_status
 
 VERSION = 1
 MAX_LIST = 512 * 1024  # characters of x.md, rss.md or yt.md
@@ -42,6 +42,7 @@ def _feeds(states: list[FeedState]) -> list[dict]:
 def to_json(status: Status, made_at: datetime | None = None) -> str:
     made_at = made_at or datetime.now().astimezone()
     report = status.x_report
+    x = status.briefs.get("x", BriefInfo())
     return json.dumps({
         "version": VERSION,
         "made_at": made_at.isoformat(timespec="seconds"),
@@ -52,10 +53,13 @@ def to_json(status: Status, made_at: datetime | None = None) -> str:
         "channels": _feeds(status.channels),
         "x_fetched_at": status.x_fetched_at,
         "x_report": json.loads(report.to_json()) if report else None,
-        "brief_name": status.brief_name,
-        "brief_at": status.brief_at,
-        "brief_size": status.brief_size,
-        "brief_text": status.brief_text,
+        # the X brief, as a laptop from before the feeds' own briefs reads it
+        "brief_name": x.name,
+        "brief_at": x.at,
+        "brief_size": x.size,
+        "brief_text": x.text,
+        "briefs": {kind: {"name": b.name, "at": b.at, "size": b.size, "text": b.text}
+                   for kind, b in status.briefs.items()},
         "next_run": status.next_run,
         "running": status.running,
         "keys": {name: bool(ok) for name, ok in status.keys.items()},
@@ -133,6 +137,25 @@ def _read_feeds(raw: object, name: str, listing: Listing) -> list[FeedState]:
     return states
 
 
+def _brief(raw: dict, prefix: str) -> BriefInfo:
+    """One brief's fields (`<prefix>name`, `<prefix>at`, ...) of `raw`; a VPS from before the reading page sends
+    no text."""
+    text = _str(raw, f"{prefix}text", MAX_BRIEF + 100) if f"{prefix}text" in raw else ""
+    return BriefInfo(_str(raw, f"{prefix}name"), _str(raw, f"{prefix}at"), _str(raw, f"{prefix}size"), text)
+
+
+def _read_briefs(raw: dict) -> dict[str, BriefInfo]:
+    """The newest brief of each kind; a VPS from before the feeds' own briefs sends only the X one, flat."""
+    if "briefs" not in raw:
+        x = _brief(raw, "brief_")
+        return {"x": x} if x.name else {}
+    briefs = _dict(raw["briefs"], "briefs")
+    if any(kind not in BRIEF_KINDS for kind in briefs):
+        raise SnapshotError("the VPS sent something unreadable (briefs)")
+    return {kind: _brief(_dict(briefs[kind], f"briefs.{kind}"), "")
+            for kind in BRIEF_KINDS if kind in briefs}
+
+
 def from_json(text: str) -> tuple[Status, datetime]:
     """The Status the VPS sent, and when it made it; SnapshotError for anything that is not exactly that."""
     try:
@@ -153,11 +176,10 @@ def from_json(text: str) -> tuple[Status, datetime]:
     status.feeds = _read_feeds(raw.get("feeds"), "feeds", status.feed_list)
     status.channels = _read_feeds(raw.get("channels", []), "channels", status.yt_list)
     status.x_report = _read_report(raw.get("x_report"))
-    for name in ("x_fetched_at", "brief_name", "brief_at", "brief_size", "next_run"):
+    for name in ("x_fetched_at", "next_run"):
         setattr(status, name, _str(raw, name))
     status.running = _bool(raw, "running")
-    if "brief_text" in raw:  # a VPS from before the brief's reading page sends none
-        status.brief_text = _str(raw, "brief_text", MAX_BRIEF + 100)
+    status.briefs = _read_briefs(raw)
     keys = _dict(raw.get("keys"), "keys")
     status.keys = {name: keys[name] for name in KEYS if isinstance(keys.get(name), bool)}
     return status, made_at

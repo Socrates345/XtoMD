@@ -1,5 +1,5 @@
 // The feeds you follow: Substack, blogs, any RSS or Atom feed, YouTube channels. One per line, as in x.md.
-// Their new posts open the daily brief ("New to read") and are queued in Read later.md (docs/usage.md#feeds).
+// Their new posts go to the daily feeds brief ("New to read") and are queued in Read later.md (docs/usage.md#feeds).
 // Every line here is a comment: take the "//" off a line to follow that feed, or add your own.
 //
 // A feed is:

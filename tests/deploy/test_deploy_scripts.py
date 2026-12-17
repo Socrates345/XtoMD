@@ -781,8 +781,8 @@ def test_a_read_later_md_that_is_a_link_stops_everything(repo, vault, tmp_path):
 
 
 def test_a_read_later_fragment_travels_with_its_brief_and_the_notification_counts_the_feeds(repo, tmp_path):
-    (repo / "brief-text").write_text("# Daily brief — 2026-10-06\n\n**9 lines**\n\n## 📰 New to read — 3\n",
-                                     encoding="utf-8")
+    (repo / "brief-text").write_text("# Feeds brief — 2026-10-06\n\n**9 lines**\n\n## 📰 New to read — 3\n\n"
+                                     "## 📺 New to watch — 2\n", encoding="utf-8")
     (repo / "fragment-text").write_text(f"{TASK_A}\n{TASK_B}\n", encoding="utf-8")
     _aged(repo / "digests" / "2026-10-05-6pm-24h-readlater.md", 1)
     dest = tmp_path / "briefs"
@@ -798,7 +798,7 @@ def test_a_read_later_fragment_travels_with_its_brief_and_the_notification_count
     assert done.returncode == 0
     assert sorted(p.name for p in dest.iterdir()) == ["2026-10-06-5pm-24h-brief.md", "2026-10-06-5pm-24h-readlater.md"]
     [sent] = _notifications(repo)
-    assert sent["body"] == "2026-10-06-5pm-24h-brief.md\n📰 3 new to read · 2 for Read later"
+    assert sent["body"] == "2026-10-06-5pm-24h-brief.md\n📰 3 new to read · 📺 2 new to watch · 2 for Read later"
 
 
 def test_pull_sends_the_read_later_fragments_with_the_briefs(vps):

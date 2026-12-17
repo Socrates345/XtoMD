@@ -2,7 +2,7 @@
 
 # X to MD
 
-**Stop doom scrolling. Get one daily brief from the X accounts and blogs you follow.**
+**Stop doom scrolling. Get a daily brief for X, one for your feeds and one for YouTube.**
 
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![LLM](https://img.shields.io/badge/LLM-LM%20Studio%20or%20Venice-6E56CF)
@@ -14,24 +14,22 @@
 </div>
 
 XMD fetches tweets through a paid API (no X account needed), sorts them by your rules, has a model summarize them, and writes a Markdown brief.
-New posts from your Substacks, blogs and YouTube channels are listed at the top and added to a `Read later.md` note.
+New posts from your Substacks and blogs, and new YouTube videos, get two briefs of their own, and are added to a `Read later.md` note.
 It runs on your laptop, or on a small VPS that sends the brief to your phone every day.
 
 ```mermaid
 flowchart LR
-    A["sources/x.md"] --> B["fetch tweets"] --> D["LLM summary"] --> F["brief.md"]
-    R["sources/rss.md, yt.md"] --> G["fetch feeds"] -->|"new posts, no LLM"| F
+    A["sources/x.md"] --> B["fetch tweets"] --> D["LLM summary"] --> F["X brief"]
+    R["sources/rss.md, yt.md"] --> G["fetch feeds"] -->|"new posts, no LLM"| N["feeds brief"]
+    G -->|"new videos, no LLM"| Y["YouTube brief"]
     G --> L["Read later.md"]
 ```
 
 ## What a brief looks like
 
 ```markdown
-# Daily brief — 2026-10-15
+# X brief — 2026-10-15
 **~900 lines · 231 pictures**
-
-## 📰 New to read — 1
-- [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move
 
 ## ★ Priority
 #### Frank Wire · 07:12 UTC
@@ -42,6 +40,16 @@ ACME confirms the Globex deal will close in Q1.
 
 ## X / business
 - 🔥 ACME and Globex agree to merge — All-stock deal, closing in Q1. (@alice · @dave +2)
+```
+
+And beside it, `…-feeds-brief.md` (and `…-youtube-brief.md`, `## 📺 New to watch`):
+
+```markdown
+# Feeds brief — 2026-10-15
+**1 new from 1 feed**
+
+## 📰 New to read — 1
+- [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move
 ```
 
 - **Your rules, no algorithm.** Priority accounts in full, a level per group, chatty groups as a few themes.

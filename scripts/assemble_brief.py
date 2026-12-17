@@ -28,7 +28,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -52,11 +51,6 @@ from xmd.summary.budget import MAX_COMPRESSION, plan_cuts  # noqa: E402
 from xmd.core.tiers import MEDIA, tier_of  # noqa: E402
 from run_system import keep_share, no_minutes  # noqa: E402  (the script next to this one)
 
-try:  # the feeds need feedparser: without it (a checkout updated without `pip install -e .`) the X brief is made alone
-    from xmd.feeds import run as feeds  # noqa: E402
-except ImportError:
-    feeds = None
-
 HISTORY_DAYS = 14  # what "louder than usual" is measured against
 OLD_LINES_PER_MINUTE = 40  # a run saved with --time MIN (before --keep) is cut to MIN x this, as it was then
 
@@ -74,32 +68,6 @@ def _unused(path: Path) -> Path:
         candidate = path.with_name(f"{path.stem}-{k}{path.suffix}")
         k += 1
     return candidate
-
-
-def readlater_path(brief: Path) -> Path:
-    """The Read later fragment beside a brief: its `-brief` becomes `-readlater` (`...-24h-brief-2.md` ->
-    `...-24h-readlater-2.md`), never containing `-brief`, so nothing that looks for briefs takes it for one."""
-    m = re.fullmatch(r"(.*)-brief(-\d+)?\.md", brief.name)
-    name = f"{m.group(1)}-readlater{m.group(2) or ''}.md" if m else f"{brief.stem}-readlater.md"
-    return _unused(brief.with_name(name))
-
-
-def _write_atomic(path: Path, text: str) -> None:
-    temp = path.with_name(f".{path.name}.tmp")
-    temp.write_text(text, encoding="utf-8")
-    os.replace(temp, path)
-
-
-def _feeds_announcement(args: argparse.Namespace, tz):
-    """What the feeds say in this brief, or None when there are none to say it (no rss.md, --no-feeds, or no
-    feedparser). Never stops the brief: a failure here is one line, and the brief is made without the block."""
-    if args.no_feeds or feeds is None or not feeds.listed(args.config):
-        return None
-    try:
-        return feeds.announcement(args.config, tz)
-    except Exception as exc:  # noqa: BLE001  (anything: the X brief must still be written)
-        print(f"feeds: left out of this brief ({type(exc).__name__}: {str(exc)[:120]})")
-        return None
 
 
 def _engine(args: argparse.Namespace, run_engine: dict, timeout: float = 120) -> Engine:
@@ -135,9 +103,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-translate", action="store_true",
                     help="show every tweet as posted, whatever `language:` in sources.yaml says (no model call for it)")
     ap.add_argument("--refresh", action="store_true", help="ask the model again even where an answer is cached")
-    ap.add_argument("--no-feeds", action="store_true",
-                    help="leave the feeds (sources/rss.md) out: no block at the top, no Read later fragment, and what"
-                         " they have new waits for the next brief")
     ap.add_argument("--model", default="", help="model for the section summaries (default: the run's)")
     ap.add_argument("--base-url", default="", help="server for the section summaries (default: the run's)")
     ap.add_argument("--api-key", default=os.environ.get(API_KEY_ENV_VAR, ""),
@@ -193,7 +158,6 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(timezone.utc).astimezone(config.tz)
 
     engine, compression = manifest["engine"], compression_label(manifest)
-    announced = _feeds_announcement(args, config.tz)
     levels = manifest.get("levels") or {}
     topics = topics_by_section(items, usage_baseline(history))
 
@@ -228,7 +192,6 @@ def main(argv: list[str] | None = None) -> int:
             topics=topics, summaries=summaries,
             model_line=f"Brief by {engine['model']}, {compression}, prompt {manifest['prompt']['sha256'][:8]}, run {run.name}",
             translated=translated, cuts=cuts, fetch_report=fetch_report, ads=ads,
-            top=announced.block if announced is not None else None,
         )
 
     keep = args.keep or manifest.get("keep_percent")
@@ -276,17 +239,6 @@ def main(argv: list[str] | None = None) -> int:
         stamp = brief_stamp(now, window_kind(export_text), config.tz) + (f"-keep{keep:g}" if keep else "")
         out = _unused(digests / f"{stamp}-brief.md")
     out.write_text(brief.markdown, encoding="utf-8")
-    fragment = None
-    if announced is not None and announced.announced:
-        # the brief exists: only now is what it shows marked as said. A fragment that can't be written leaves it all
-        # to be said again next time, rather than lost
-        try:
-            if announced.fragment:
-                fragment = readlater_path(out)
-                _write_atomic(fragment, "\n".join(announced.fragment) + "\n")
-            feeds.commit(args.config, announced)
-        except Exception as exc:  # noqa: BLE001
-            print(f"feeds: not marked as shown, the next brief shows them again ({type(exc).__name__}: {str(exc)[:120]})")
 
     s = brief.stats
     print(f"{run.name}: {len(items)} items in the digest, {s['summary_items']} summary items kept, "
@@ -310,9 +262,6 @@ def main(argv: list[str] | None = None) -> int:
             if s.get("whole_length") and s["length"] > keep / 100 * s["whole_length"] + 1:
                 print(f"  the shortest this digest makes is {100 * s['length'] / s['whole_length']:.0f}% of the day "
                       "(summaries, trending, a line per priority tweet, links for the images)")
-    if announced is not None:
-        print(f"feeds: {announced.shown} new to read" + (f", {len(announced.fragment)} for Read later in {fragment.name}"
-                                                          if fragment else ""))
     print(f"\nwritten to {out}")
     return 0
 

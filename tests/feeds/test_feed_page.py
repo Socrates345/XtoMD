@@ -5,7 +5,7 @@ from datetime import timedelta
 import httpx
 import pytest
 from helpers import Web, fixture, resolver
-from test_feed_store import NOW, PARIS
+from test_feed_store import NOW, PARIS, announce
 
 from xmd.feeds import run
 from xmd.feeds.config import read_feed_list
@@ -69,12 +69,12 @@ def test_on_the_first_fetch_nothing_is_new_and_a_link_that_appears_later_is_anno
     web.add("blog.example.org", "/", lambda r: _html(index))
     with web.client() as client:
         assert run.update(config, NOW, client, resolver).new == 0
-    assert run.announcement(config, PARIS).shown == 0
+    assert announce(config).shown == 0
 
     index = index.replace(b"<main>", b'<main><article><h2><a href="/Post/fourth">A fourth one</a></h2></article>')
     with web.client() as client:
         assert run.update(config, NOW + timedelta(days=1), client, resolver).new == 1
-    shown = run.announcement(config, PARIS)
+    shown = announce(config)
     assert shown.shown == 1
     assert "- [A fourth one](https://blog.example.org/Post/fourth) — Home - An Example Blog" in shown.block
     assert shown.fragment[0].startswith("- [ ] [A fourth one](https://blog.example.org/Post/fourth) — ")

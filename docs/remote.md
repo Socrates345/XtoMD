@@ -52,7 +52,7 @@ deploy/vps/ui-entry.sh  <--- SSH tunnel to 127.0.0.1:8787 ---  button: open-sett
 2. reads `.env` at the repo root;
 3. takes a lock, so the timer and a run asked for from the phone never overlap;
 4. runs `scripts/make_brief.py`, which checks the model answers **before** fetching, then fetches, digests, summarizes and assembles, exactly as on the laptop;
-5. on the phone, copies the new brief (and its Read later fragment, when the feeds had news) to `XMD_BRIEF_DEST`;
+5. on the phone, copies the new briefs (X, feeds, YouTube, and their Read later fragments, when the feeds had news) to `XMD_BRIEF_DEST`;
 6. if `XMD_NOTIFY_URL` is set, sends the notification ([Notifications](#notifications));
 7. if `XMD_KEEP_DAYS` is set, deletes old briefs and digests (old exports and runs were already deleted by the fetch).
 
@@ -71,7 +71,7 @@ With `XMD_NOTIFY_URL` set in the VPS's `.env`, `brief.sh` ends each run by sendi
 
 | The run | Notification |
 | --- | --- |
-| Wrote a brief | **XtoMD: brief ready**, the brief's file name and, when the feeds had news, a line of counts: `📰 3 new to read · 2 for Read later` |
+| Wrote a brief | **XtoMD: brief ready**, the briefs' file names and, when the feeds had news, a line of counts: `📰 3 new to read · 📺 2 new to watch · 2 for Read later` |
 | Wrote a brief, but some chunks failed (exit 1) | **XtoMD: brief ready, some posts not summarized**, and the file name |
 | Ended without a brief (any other exit code but 0) | **XtoMD: no brief, the run failed**, and the exit code |
 | Had nothing new in the window, or found another brief being made (exit 75) | None |
@@ -218,7 +218,7 @@ The phone can download briefs straight into the Obsidian vault, through the same
 - **Settings**, in the phone's `.env` (`deploy/termux/env.example` has them commented out): `XMD_BRIEF_DEST` the vault's `1_unverified`, `XMD_BRIEF_VERIFIED` its `2_verified`, `XMD_BRIEF_REJECTED` its `.trash`. The paths start with `$HOME/storage/shared/`, followed by the vault's folder as the Files app shows it.
 - **`verify-downloaded-briefs`** (`deploy/termux/verify.sh`) checks every file in `1_unverified` as `promote.ps1` does: a `.md` file of at most 5 MB, with none of `<%`, `dataviewjs`, `$=`, `<script`, `<iframe`, `<object`, `<embed`, `javascript:`, `obsidian://`, `file:///` (literal, any case). It prints the report (each failure with its line and pattern), then waits: **Enter** moves the clean files to `2_verified` and the rest to `.trash`, under the same relative path; Ctrl+C moves nothing. It never overwrites: a name already taken, or a file changed since the report, stays in `1_unverified` and is listed. A symbolic link anywhere in `1_unverified` stops it before the scan.
 - **A brief is downloaded once.** `vps.sh pull` keeps the names it has downloaded in `~/.xmd-pulled`, in Termux's own storage. To download one again, delete its line there.
-- **Read later.** A brief whose feeds had news comes with a fragment, `<stamp>-readlater.md`, downloaded with it. The gate scans it like any file, and each of its lines must also be one task, `- [ ] [Title](https://...) — Feed · date`, or the whole fragment goes to `.trash`. On Enter, its tasks whose link is not in `Read later.md` yet are added at the end of that note (`XMD_READLATER_FILE`, default `2_verified/Read later.md`, started with a `# Read later` line when missing), and the fragment moves to `~/.xmd-readlater-done`, which is neither scanned nor synced. Nothing in the note is ever changed: it is copied byte for byte with the new lines after it, and the copy replaces it in one rename, only if the note is still what the report saw (Obsidian Sync may have changed it meanwhile: then nothing is added and the fragment waits for the next tap). A `Read later.md` that is a symbolic link stops the gate.
+- **Read later.** A feeds or YouTube brief comes with a fragment, `<stamp>-feeds-readlater.md` or `<stamp>-youtube-readlater.md`, downloaded with it. The gate scans it like any file, and each of its lines must also be one task, `- [ ] [Title](https://...) — Feed · date`, or the whole fragment goes to `.trash`. On Enter, its tasks whose link is not in `Read later.md` yet are added at the end of that note (`XMD_READLATER_FILE`, default `2_verified/Read later.md`, started with a `# Read later` line when missing), and the fragment moves to `~/.xmd-readlater-done`, which is neither scanned nor synced. Nothing in the note is ever changed: it is copied byte for byte with the new lines after it, and the copy replaces it in one rename, only if the note is still what the report saw (Obsidian Sync may have changed it meanwhile: then nothing is added and the fragment waits for the next tap). A `Read later.md` that is a symbolic link stops the gate.
 
 The gate holds only if the phone's Obsidian runs nothing from note content (no Dataview JS, no Templater triggers). Obsidian Sync syncs plugins only when told to, so the phone's may differ from the laptop's, which `audit-obsidian.ps1` checks: look at the phone's list too (isolated-workspace's `security.md` says what to look for).
 
@@ -238,7 +238,7 @@ The gate holds only if the phone's Obsidian runs nothing from note content (no D
 | Each feed's site | The VPS's IP, that something calls itself `XtoMD-feeds` and asks for its feed, as any feed reader does | Their own logs |
 | The VPS host | Whatever is on the disk: `sources.yaml` (keys), `sources/x.md`, `sources/rss.md` and `sources/yt.md` (what you follow), `xmd.db`, `feeds.db`, the briefs | Until you delete it |
 | The phone | The briefs; when it runs alone, also the keys and the follow list, in Termux's private storage | Until you delete it |
-| The laptop's page (`xmd serve`) | The VPS's follow lists, last fetch and its problems, feed states, newest brief's name, next run, and whether each key is set (never a key), over SSH | In memory, until the page stops |
+| The laptop's page (`xmd serve`) | The VPS's follow lists, last fetch and its problems, feed states, the newest X, feeds and YouTube briefs, next run, and whether each key is set (never a key), over SSH | In memory, until the page stops |
 
 Venice's retention is a promise that cannot be checked from outside. Handles are not masked: a post's text identifies its author anyway. As on the laptop, image tweets and priority tweets never reach the model for a summary; with `language:` set, the ones in a language you don't read are sent to it to be translated.
 

@@ -72,7 +72,7 @@ new=()  # the briefs this run wrote: none when there was nothing new, or the run
 for brief in "$digests"/*-brief*.md; do
     [[ -n "${before[$brief]:-}" ]] || new+=("$brief")
 done
-fragments=()  # the Read later fragments it wrote beside them (assemble_brief.py: only when a feed had news)
+fragments=()  # the Read later fragments it wrote beside them (xmd/feeds/briefs.py: only when a feed had news)
 for fragment in "$digests"/*-readlater*.md; do
     [[ -n "${before[$fragment]:-}" ]] || fragments+=("$fragment")
 done
@@ -96,18 +96,31 @@ notify() {  # notify TITLE TAG MESSAGE
         || echo "the notification could not be sent (XMD_NOTIFY_URL in .env)" >&2
 }
 names="$(printf '%s\n' "${new[@]##*/}")"
-# and how many feed posts, counts only: the block's heading says how many are new, a fragment has a task a line
-to_read=0
-for brief in "${new[@]}"; do
-    n="$(grep -m 1 -o -E '^## 📰 New to read — [0-9]+' -- "$brief" | grep -o -E '[0-9]+$' || true)"
-    to_read=$((to_read + ${n:-0}))
-done
+# and how many feed posts and videos, counts only: the feeds and YouTube briefs' headings say how many are new, a
+# fragment has a task a line
+count() {  # the number after the first "## <heading> — " in the new briefs
+    local brief n total=0
+    for brief in "${new[@]}"; do
+        n="$(grep -m 1 -o -E "^## $1 — [0-9]+" -- "$brief" | grep -o -E '[0-9]+$' || true)"
+        total=$((total + ${n:-0}))
+    done
+    echo "$total"
+}
+to_read="$(count '📰 New to read')"
+to_watch="$(count '📺 New to watch')"
 queued=0
 for fragment in "${fragments[@]}"; do
     queued=$((queued + $(grep -c -E '^- \[ \] ' -- "$fragment" || true)))
 done
-if [[ "$to_read" -gt 0 ]]; then
-    names+=$'\n'"📰 $to_read new to read · $queued for Read later"
+said=()
+[[ "$to_read" -gt 0 ]] && said+=("📰 $to_read new to read")
+[[ "$to_watch" -gt 0 ]] && said+=("📺 $to_watch new to watch")
+if [[ ${#said[@]} -gt 0 ]]; then
+    line="${said[0]}"
+    for part in "${said[@]:1}" "$queued for Read later"; do
+        line+=" · $part"
+    done
+    names+=$'\n'"$line"
 fi
 if [[ ${#new[@]} -gt 0 && "$code" -eq 0 ]]; then
     notify "XtoMD: brief ready" newspaper "$names"
