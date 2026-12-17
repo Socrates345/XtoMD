@@ -18,7 +18,7 @@ import httpx
 
 from ..core.urls import web_link
 from .config import expand
-from .fetch import fetch_one
+from .fetch import Fetched, fetch_one
 from .net import Resolver, resolve
 from .page import parse_page, suggest_prefixes
 from .parse import NotAFeed, Parsed, parse_feed
@@ -75,11 +75,20 @@ def _try(client: httpx.Client, url: str, resolver: Resolver) -> tuple[Parsed | N
         return None, got.body, where
 
 
-def discover(address: str, client: httpx.Client, resolver: Resolver = resolve) -> Discovered:
+def discover(address: str, client: httpx.Client, resolver: Resolver = resolve,
+             fetched: Fetched | None = None) -> Discovered:
+    """`fetched`: the address's answer when the caller already has it (run.py), so the page is not asked twice."""
     url = expand(address) or web_link(f"https://{address.strip()}")
     if url is None:
         raise NoFeed("not a web address")
-    parsed, body, where = _try(client, url, resolver)
+    if fetched is not None and fetched.status == "ok":
+        body, where = fetched.body, fetched.final_url or url
+        try:
+            parsed = parse_feed(body, where, fetched.content_type)
+        except NotAFeed:
+            parsed = None
+    else:
+        parsed, body, where = _try(client, url, resolver)
     found = url
     first_body = (body, where) if parsed is None else None  # the page itself: where its posts are, if no feed
     if parsed is None:

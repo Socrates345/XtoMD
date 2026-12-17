@@ -116,3 +116,22 @@ def test_many_feeds_are_fetched_and_a_hung_one_does_not_hold_the_rest(monkeypatc
 ])
 def test_what_counts_as_public(ip, public):
     assert is_public(ip) is public
+
+
+def test_then_runs_on_each_fetch_and_its_result_is_kept_instead():
+    web = Web()
+    web.add("blog.example.org", "/feed", feed(fixture("rss2.xml")))
+    with web.client() as client:
+        got = fetch_many([("https://blog.example.org/feed", "", ""), ("https://slow.example.org/feed", "", "")],
+                         client, resolver, then=lambda f: (f.status, len(f.body)))
+    assert got == {"https://blog.example.org/feed": ("ok", len(fixture("rss2.xml"))),
+                   "https://slow.example.org/feed": ("error", 0)}
+
+
+def test_past_the_deadline_nothing_more_is_asked():
+    web = Web()
+    web.add("blog.example.org", "/feed", feed(fixture("rss2.xml")))
+    with web.client() as client:
+        got = fetch_many([("https://blog.example.org/feed", "", ""), ("https://blog.example.org/feed2", "", "")],
+                         client, resolver, run_seconds=0)
+    assert [g.error for g in got.values()] == ["timed out", "timed out"] and web.seen == []

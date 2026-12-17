@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import ssl
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from typing import TypeVar
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -153,20 +155,32 @@ def new_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
     return httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=False, transport=transport)
 
 
+T = TypeVar("T")
+
+
 def fetch_many(wanted: list[tuple[str, str, str]], client: httpx.Client | None = None,
-               resolver: Resolver = resolve, run_seconds: float = RUN_SECONDS) -> dict[str, Fetched]:
+               resolver: Resolver = resolve, run_seconds: float = RUN_SECONDS,
+               then: Callable[[Fetched], T] | None = None) -> dict[str, Fetched | T]:
     """{url: Fetched} for each (url, etag, last_modified) in `wanted`: one site at a time each, WORKERS sites at
-    once, all of it within `run_seconds` (what is not done by then is reported as timed out)."""
+    once, all of it within `run_seconds` (what is not done by then is reported as timed out).
+
+    `then`, if given, is applied to each Fetched in the thread that fetched it, and its result is kept instead: the
+    caller reads a body there and lets it go, so a run holds WORKERS bodies at most, not one per feed (a YouTube
+    channel's page is about a megabyte, and a small server has a few hundred to spare)."""
+    then = then or (lambda fetched: fetched)
+    deadline = time.monotonic() + run_seconds
     by_site: dict[str, list[tuple[str, str, str]]] = {}
     for item in wanted:
         by_site.setdefault((urlsplit(item[0]).hostname or "").lower(), []).append(item)
-    results: dict[str, Fetched] = {}
+    results: dict[str, Fetched | T] = {}
     own = client is None
     client = client or new_client()
 
     def one_site(items: list[tuple[str, str, str]]) -> None:
         for url, etag, last_modified in items:
-            results[url] = fetch_one(client, url, etag, last_modified, resolver)
+            if time.monotonic() >= deadline:  # the caller has moved on: what is left is reported as timed out
+                return
+            results[url] = then(fetch_one(client, url, etag, last_modified, resolver))
 
     pool = ThreadPoolExecutor(max_workers=WORKERS)
     try:
@@ -177,4 +191,6 @@ def fetch_many(wanted: list[tuple[str, str, str]], client: httpx.Client | None =
         if own:
             client.close()
     # a snapshot: a fetch still running past the deadline must not change what the caller was given
-    return {url: results.get(url) or Fetched(url=url, status="error", error="timed out") for url, _, _ in wanted}
+    done = dict(results)
+    return {url: done[url] if url in done else then(Fetched(url=url, status="error", error="timed out"))
+            for url, _, _ in wanted}

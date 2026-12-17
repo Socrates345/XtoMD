@@ -22,7 +22,7 @@ from .discover import NoFeed, discover
 from .fetch import RUN_SECONDS, Fetched, fetch_many, fetch_one, new_client
 from .net import Resolver, resolve
 from .page import check_prefix, parse_page
-from .parse import NotAFeed, parse_feed
+from .parse import NotAFeed, Parsed, parse_feed
 from .store import FeedStore
 
 log = logging.getLogger("xmd")
@@ -66,59 +66,91 @@ def update(config_path: str | Path = "sources.yaml", now: datetime | None = None
     pages = {**{r["url"]: r["found_page"] for r in due if r["found_page"]}, **listed_pages}  # + those with no feed
     asked = {r["url"]: r["found_url"] or r["url"] for r in due}  # what is fetched for each listed address
     wanted = dict.fromkeys((asked[r["url"]], r["etag"], r["last_modified"]) for r in due)  # each address once
-    results = fetch_many(list(wanted), client, resolver, run_seconds)
+    listed_as: dict[str, str] = {}  # what is fetched -> the listed address it stands for (the first, if several)
+    for row in due:
+        listed_as.setdefault(asked[row["url"]], row["url"])
     own = client is None
+    client = client or new_client()
+
+    def read(fetched: Fetched) -> _Read:
+        """In the thread that fetched it: the body read, its feed looked up if it is a page, then let go."""
+        url = listed_as[fetched.url]
+        try:
+            return _read(replace(fetched, url=url), fetched.url, pages.get(url), url in listed_pages, deadline,
+                         client, resolver)
+        except Exception as exc:  # noqa: BLE001  (one odd feed must not cost its site's others, nor the brief)
+            return _Read(replace(fetched, url=url, status="error", body=b"", error=type(exc).__name__))
+
     try:
-        for row in due:
-            fetched = replace(results[asked[row["url"]]], url=row["url"])
-            parsed = None
-            if fetched.status == "ok":
-                try:
-                    where = fetched.final_url or fetched.url
-                    parsed = (parse_page(fetched.body, where, pages[fetched.url], fetched.content_type)
-                              if fetched.url in pages else parse_feed(fetched.body, where, fetched.content_type))
-                except NotAFeed as exc:
-                    fetched.error = str(exc)
-                    if fetched.url not in listed_pages and time.monotonic() < deadline:
-                        client = client or new_client()
-                        fetched, parsed = _look_up(store, fetched, asked[row["url"]], client, resolver)
-            elif fetched.status == "not-modified":
-                report.unchanged += 1
-            report.new += store.record(fetched, parsed, now)
-            if fetched.status == "error" or (fetched.status == "ok" and parsed is None):
-                report.failed.append(f"{fetched.url}: {fetched.error or 'not a feed'}")
+        results = fetch_many(list(wanted), client, resolver, run_seconds, then=read)
     finally:
-        if own and client is not None:
+        if own:
             client.close()
+    for row in due:
+        got = results[asked[row["url"]]]
+        fetched = replace(got.fetched, url=row["url"])
+        if got.found is not None and got.fetched.url == row["url"]:
+            store.found_feed(row["url"], *got.found)
+        if fetched.status == "not-modified":
+            report.unchanged += 1
+        report.new += store.record(fetched, got.parsed, now)
+        if fetched.status == "error" or (fetched.status == "ok" and got.parsed is None):
+            report.failed.append(f"{fetched.url}: {fetched.error or 'not a feed'}")
     store.forget(now)
     return report
 
 
-def _look_up(store: FeedStore, fetched: Fetched, asked: str, client: httpx.Client, resolver: Resolver):
-    """(what to record, what to read or None) for a listed address that gave no feed (`asked`: what was fetched for
-    it). Its feed, looked up and remembered; with none, its page, watched under the path most of its links start
-    with (page.py); else why not: the parser's reason and where the answer came from."""
+@dataclass
+class _Read:
+    """One fetched address, read: its body is gone, what it held is in `parsed`."""
+    fetched: Fetched
+    parsed: Parsed | None = None
+    found: tuple[str, str] | None = None  # (found_url, found_page) to remember for it (store.found_feed)
+
+
+def _read(fetched: Fetched, asked: str, page: str | None, listed_page: bool, deadline: float,
+          client: httpx.Client, resolver: Resolver) -> _Read:
+    """`fetched` (under its listed address; `asked`: what was fetched for it) parsed as a feed, or as a page under
+    `page`. A page where a feed was expected gets its feed looked up, while the run has time for it."""
+    if fetched.status != "ok":
+        return _Read(replace(fetched, body=b""))
+    where = fetched.final_url or fetched.url
+    try:
+        parsed = (parse_page(fetched.body, where, page, fetched.content_type) if page is not None
+                  else parse_feed(fetched.body, where, fetched.content_type))
+        return _Read(replace(fetched, body=b""), parsed)
+    except NotAFeed as exc:
+        fetched.error = str(exc)
+    if listed_page or time.monotonic() >= deadline:
+        return _Read(replace(fetched, body=b""))
+    got, parsed, found = _look_up(fetched, asked, client, resolver)
+    return _Read(replace(got, body=b""), parsed, found)
+
+
+def _look_up(fetched: Fetched, asked: str, client: httpx.Client, resolver: Resolver):
+    """(what to record, what to read or None, what to remember) for a listed address that gave no feed (`asked`:
+    what was fetched for it). Its feed, looked up; with none, its page, watched under the path most of its links
+    start with (page.py); else why not: the parser's reason and where the answer came from."""
     reason = f"{fetched.error or 'not a feed'} ({fetched.content_type.split(';')[0] or 'no type'} from " \
              f"{fetched.final_url or asked})"
+    own_page = asked == fetched.url  # what was fetched is the listed page itself: no need to ask for it again
     try:
-        found = discover(fetched.url, client, resolver)
+        found = discover(fetched.url, client, resolver, fetched if own_page else None)
     except NoFeed as exc:
         for prefix, _count in exc.prefixes[:1]:
-            page = fetched if asked == fetched.url else replace(fetch_one(client, fetched.url, resolver=resolver),
-                                                                url=fetched.url)
+            page = fetched if own_page else replace(fetch_one(client, fetched.url, resolver=resolver),
+                                                    url=fetched.url)
             try:
                 parsed = parse_page(page.body, page.final_url or page.url, check_prefix(prefix), page.content_type)
             except (NotAFeed, ValueError):
                 break
             log.info("%s has no feed: its links under %s are watched as its posts (feeds.db)", fetched.url, prefix)
-            store.found_feed(fetched.url, "", prefix)
-            return replace(page, error="", etag="", last_modified="", moved_to=""), parsed
-        store.found_feed(fetched.url, "")
-        return replace(fetched, error=f"{reason}, and no feed found behind it"), None
+            return replace(page, error="", etag="", last_modified="", moved_to=""), parsed, ("", prefix)
+        return replace(fetched, error=f"{reason}, and no feed found behind it"), None, ("", "")
     if found.url != fetched.url:
         log.info("%s is a web page: its feed is %s, read from now on (feeds.db)", fetched.url, found.url)
-    store.found_feed(fetched.url, "" if found.url == fetched.url else found.url)
-    return replace(fetched, error="", etag="", last_modified="", moved_to=""), found.parsed
+    return (replace(fetched, error="", etag="", last_modified="", moved_to=""), found.parsed,
+            ("" if found.url == fetched.url else found.url, ""))
 
 
 def listed(config_path: str | Path = "sources.yaml") -> bool:

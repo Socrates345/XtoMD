@@ -171,7 +171,7 @@ def test_a_listed_sites_page_gets_its_feed_found_read_and_asked_instead_from_the
     web.add("blog.example.org", "/feed.xml", feed(fixture("rss2.xml")))
     with web.client() as client:
         report = run.update(config, NOW, client, resolver)
-    assert report.failed == []
+    assert report.failed == [] and [r.url.path for r in web.seen] == ["/", "/feed.xml"]  # the page asked once
     row = FeedStore(tmp_path / "feeds.db").feed_rows()["https://blog.example.org/"]
     assert (row["found_url"], row["last_status"]) == ("https://blog.example.org/feed.xml", "ok")
     assert (tmp_path / "sources" / "rss.md").read_text(encoding="utf-8") == "https://blog.example.org/\n"  # untouched
