@@ -289,6 +289,21 @@ def test_a_recap_feed_has_its_posts_on_one_line_and_the_others_keep_theirs(tmp_p
     _fetch(store, other, _post("c", 1, url="https://example.substack.com/p/c", subtitle="kept"))
     out = prepare(store.pending(), [news, other], store.feed_rows())
     assert out.block[2:] == [
-        "- Example News: [A](https://blog.example.org/a) · [title withheld (blocked pattern)](https://blog.example.org/b)",
+        "- **Example News** · 2 new\n"
+        "  [A](https://blog.example.org/a) · [title withheld (blocked pattern)](https://blog.example.org/b)",
         "- [ ] [C](https://example.substack.com/p/c) — Example Blog · kept"]
     assert out.shown == 3 and out.sources == 2 and len(out.announced) == 3  # counted and said once, like any post
+
+
+def test_a_recap_title_is_shortened_and_a_comments_only_subtitle_is_left_out(tmp_path):
+    news = Feed(url=BLOG.url, name="Example News", recap=True)
+    other = Feed(url="https://example.substack.com/feed")
+    store = _store(tmp_path, news, other)
+    _fetch(store, news, _post("a", 1, title="word " * 40))
+    _fetch(store, other, _post("c", 1, url="https://example.substack.com/p/c", subtitle="Comments"),
+           _post("d", 1, url="https://example.substack.com/p/d", subtitle="12 comments"))
+    block = prepare(store.pending(), [news, other], store.feed_rows()).block
+    recap_line = block[2].split("\n")[1]
+    assert len(recap_line.split("](")[0]) <= announcing.RECAP_TITLE + 4
+    assert block[3:5] == ["- [ ] [C](https://example.substack.com/p/c) — Example Blog",
+                          "- [ ] [D](https://example.substack.com/p/d) — Example Blog"]

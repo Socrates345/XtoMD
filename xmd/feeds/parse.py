@@ -12,6 +12,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 import io
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -68,6 +69,16 @@ def plain_text(fragment: str) -> str:
     return " ".join("".join(parser.words).split())
 
 
+# A feed's "summary" that says nothing about the post: an aggregator's link to its thread ("Comments", Hacker News's
+# own feed), or hnrss.org's "Article URL: … Comments URL: … Points: … # Comments: …" stub.
+_BOILERPLATE = re.compile(r"(?:\d+\s+)?(?:comments?|discuss(?:ion)?)(?:\s*\(\d+\))?|article url:.*comments url:.*", re.I)
+
+
+def boilerplate(text: str) -> bool:
+    """Whether a subtitle is only a link's label ("Comments", "Discuss") or an aggregator's stub, no words of its own."""
+    return bool(_BOILERPLATE.fullmatch(text.strip().rstrip("…").strip()))
+
+
 def first_words(text: str, count: int = SUBTITLE_WORDS) -> str:
     words = text.split()
     return " ".join(words[:count]) + ("…" if len(words) > count else "")
@@ -119,7 +130,7 @@ def _link(entry) -> str:
 def _subtitle(entry, title: str) -> str:
     for source in (entry.get("summary", ""), *(c.get("value", "") for c in entry.get("content", []) or [])):
         text = plain_text(source)
-        if text and text != title:
+        if text and text != title and not boilerplate(text):
             return first_words(text)
     return ""
 

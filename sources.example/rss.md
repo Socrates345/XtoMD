@@ -13,7 +13,7 @@
 //   name:Example Econ       credited instead of the feed's own title
 //   priority:high           its new posts come first in their group
 //   readlater:off           listed in the brief without a box to tick
-//   recap:on                all its new posts on one line: titles as links, no box, no summary
+//   recap:on                all its new posts in one item: titles as links, no box, no summary
 //   only:a, b               keeps only the posts whose title or subtitle has one of these keywords
 //   hide:a, b               drops the posts whose title or subtitle has one of these keywords
 // After a "## group" header: readlater, only and hide, for every feed of the group.

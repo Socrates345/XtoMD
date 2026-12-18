@@ -45,3 +45,11 @@ def test_what_is_no_feed_or_declares_entities_is_refused(body):
 
 def test_plain_text_keeps_words_only():
     assert plain_text("<p>a<br>b</p><style>x{}</style><img src=x onerror=alert(1)>&amp; c") == "a b & c"
+
+
+def test_an_aggregators_comments_link_is_no_subtitle():
+    from xmd.feeds.parse import boilerplate
+
+    assert boilerplate("Comments") and boilerplate("42 comments") and boilerplate("Comments (7)")
+    assert boilerplate("Article URL: https://a.example/x Comments URL: https://b.example/y Points: 5 # Comments: 2")
+    assert not boilerplate("Comments on the new tax plan, and why they matter")

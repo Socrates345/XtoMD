@@ -121,3 +121,48 @@ def test_the_web_page_keeps_a_thumbnail_in_its_videos_item():
     html = render("- [ ] [A](https://a.example/1)\n  ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)\n- B")
     assert html.count("<ul>") == 1 and html.count("<li>") == 2 and 'class="pic"' in html and "<img" not in html
     assert '<li>☐ <a href="https://a.example/1"' in html
+
+
+def _videos(store, *videos, channel="Example Channel"):
+    """(title, subtitle, hours old) each, as one channel's videos."""
+    store.record(Fetched(url=CHANNEL, status="ok"), Parsed(title=channel, entries=[
+        Entry(key=f"v{k}", url=f"https://www.youtube.com/watch?v=video{k:06d}", title=title, subtitle=subtitle,
+              published=NOW - timedelta(hours=hours)) for k, (title, subtitle, hours) in enumerate(videos)]), NOW)
+
+
+def _youtube_brief(config):
+    return {w.kind: w for w in write_briefs(config, NOW)[0]}["youtube"].brief.read_text(encoding="utf-8")
+
+
+def test_a_channel_posting_many_videos_a_day_has_three_thumbnails_and_the_rest_as_links(tmp_path):
+    config, store = _world(tmp_path)
+    _videos(store, *[(f"Clip {k}", "about it", 1) for k in range(5)], ("Yesterday's", "", 20))
+    videos = _youtube_brief(config)
+    assert videos.count("mqdefault.jpg") == 4  # three of today's, and yesterday's own
+    assert "\n- [ ] **Example Channel** · 2 more that day\n  [Clip 3](https://www.youtube.com/watch?v=video000003)" \
+           " · [Clip 4](https://www.youtube.com/watch?v=video000004)\n" in videos
+    assert "## 📺 New to watch — 6" in videos
+
+
+def test_an_albums_art_tracks_are_one_item_with_one_cover(tmp_path):
+    config, store = _world(tmp_path)
+    art = "Provided to YouTube by Label Co {} · Example Artist Night Drive ℗ 2026 Example Artist Released on: 2026-12-17"
+    _videos(store, *[(song, art.format(song), 1) for song in ("Intro", "Night Drive", "Outro", "Bonus")],
+            channel="Example Artist - Topic")
+    videos = _youtube_brief(config)
+    assert videos.count("mqdefault.jpg") == 1
+    assert "- [ ] 💿 **Night Drive** — Example Artist - Topic · 4 tracks\n" \
+           "  ![](https://i.ytimg.com/vi/video000000/mqdefault.jpg)\n" \
+           "  [Intro](https://www.youtube.com/watch?v=video000000) · [Night Drive](" in videos
+
+
+def test_an_album_told_by_its_titles_needs_a_music_word(tmp_path):
+    config, store = _world(tmp_path)
+    _videos(store, *[(f"Night Drive - Song {k} (Official Audio)", "", 1) for k in range(4)])
+    videos = _youtube_brief(config)
+    assert "💿 **Night Drive** — Example Channel · 4 tracks" in videos
+    assert "[Song 0 (Official Audio)](" in videos
+    (tmp_path / "news").mkdir()
+    config2, store2 = _world(tmp_path / "news")
+    _videos(store2, *[(f"BREAKING - Story {k}", "", 1) for k in range(4)])
+    assert "💿" not in _youtube_brief(config2)  # a news channel's shared prefix is no album
