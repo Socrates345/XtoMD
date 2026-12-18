@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex">
+  <title>RSS4 control panel — design mock</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <!-- Static design mock of the `xmd serve` page (xmd/web/templates/index.html)
+       in the control-panel style. Same content, same order; every value is a
+       placeholder and nothing acts. README.md maps each channel to the page. -->
+  <header class="top">
+    <div class="top-inner">
+      <span class="brand"><span class="led led-ok" aria-hidden="true"></span>RSS4 · daily digest in one place</span>
+      <span class="chip">This machine</span>
+      <span class="chip">🕒 &lt;HH:MM&gt;</span>
+      <span class="chip">Keys ✓</span>
+      <button class="btn btn-small" type="button" disabled title="Refresh">↻</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="ch1">
+      <h2 id="ch1">Briefs <span class="ch">CH 01</span></h2>
+      <div class="brief-row"><span>X brief <b>&lt;YYYY-MM-DD HH:MM&gt;</b><span class="sub">~900 lines · 231 pictures</span></span><button class="btn btn-primary" type="button" disabled>Read</button></div>
+      <div class="brief-row"><span>Feeds brief <b>&lt;YYYY-MM-DD HH:MM&gt;</b><span class="sub">&lt;n&gt; lines</span></span><button class="btn btn-primary" type="button" disabled>Read</button></div>
+      <div class="brief-row"><span>YouTube brief <b>none yet</b></span></div>
+    </section>
+
+    <section class="panel" aria-labelledby="ch2">
+      <h2 id="ch2">Next briefs <span class="ch">CH 02</span></h2>
+      <div class="gauge-wrap">
+        <div class="gauge gauge-mock" role="img" aria-label="89 % of the wait since the latest brief">
+          <span class="gauge-needle"></span><span class="gauge-cap"></span>
+        </div>
+        <dl class="readouts">
+          <div><dt>In</dt><dd>2 h 40</dd></div>
+          <div><dt>At</dt><dd>&lt;HH:MM&gt;</dd></div>
+          <div><dt>Waited</dt><dd>89 %</dd></div>
+        </dl>
+      </div>
+      <p class="state"><span class="led led-run" aria-hidden="true"></span>Briefs are being made</p>
+    </section>
+
+    <section class="panel" aria-labelledby="ch3">
+      <h2 id="ch3">Run <span class="ch">CH 03</span></h2>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" disabled>Run: last 24 h</button>
+        <button class="btn" type="button" disabled>Run: since the last brief</button>
+      </div>
+      <p class="hint">Daily time… <span class="field">18:00</span> shows the root command to run on the server; this page never gets root.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="ch4">
+      <h2 id="ch4">X to MD <span class="ch">CH 04</span></h2>
+      <dl class="readouts">
+        <div><dt>Following</dt><dd>&lt;n&gt;</dd></div>
+        <div><dt>Last fetch</dt><dd>&lt;HH:MM&gt;</dd></div>
+        <div><dt>Accounts asked</dt><dd>&lt;n&gt;</dd></div>
+      </dl>
+      <p class="problems"><span class="led led-err" aria-hidden="true"></span> @&lt;handle_d&gt;: not found (&lt;why&gt;)</p>
+      <details class="group" open>
+        <summary>&lt;group&gt; <span>2</span></summary>
+        <ul class="rows">
+          <li><span class="led led-ok" aria-hidden="true"></span><span class="mono">@&lt;handle_a&gt;</span><button class="btn btn-small" type="button" disabled>remove</button></li>
+          <li><span class="led led-ok" aria-hidden="true"></span><span class="mono">@&lt;handle_b&gt; <span class="kind">priority</span></span><button class="btn btn-small" type="button" disabled>remove</button></li>
+        </ul>
+      </details>
+      <div class="add"><span class="field">@handle</span><span class="field">group (optional)</span><button class="btn btn-primary" type="button" disabled>Follow</button></div>
+      <p class="hint">Options (priority, levels, keywords) stay in sources/x.md.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="ch5">
+      <h2 id="ch5">Feeds <span class="ch">CH 05</span></h2>
+      <dl class="readouts">
+        <div><dt>Feeds</dt><dd>&lt;n&gt;</dd></div>
+        <div><dt>Goes to</dt><dd>Feeds brief</dd></div>
+      </dl>
+      <details class="group" open>
+        <summary>Substack <span>2</span></summary>
+        <ul class="rows">
+          <li><span class="led led-ok" aria-hidden="true"></span><span class="mono">@&lt;name&gt; <span class="kind">substack</span><span class="sub">ok &lt;HH:MM&gt;</span></span><button class="btn btn-small" type="button" disabled>remove</button></li>
+          <li><span class="led led-err" aria-hidden="true"></span><span class="mono">@&lt;name&gt; <span class="kind">website</span><span class="sub">failed &lt;HH:MM&gt;: &lt;error&gt;</span></span><button class="btn btn-small" type="button" disabled>remove</button></li>
+        </ul>
+      </details>
+      <div class="add"><span class="field">a site, a feed, or substack:name</span><span class="field">group (optional)</span><button class="btn btn-primary" type="button" disabled>Subscribe</button></div>
+      <div class="actions"><button class="btn" type="button" disabled>Fetch &amp; make their briefs now</button></div>
+    </section>
+
+    <section class="panel" aria-labelledby="ch6">
+      <h2 id="ch6">YouTube <span class="ch">CH 06</span></h2>
+      <dl class="readouts">
+        <div><dt>Channels</dt><dd>&lt;n&gt;</dd></div>
+        <div><dt>List</dt><dd>sources/yt.md</dd></div>
+      </dl>
+      <details class="group" open>
+        <summary>&lt;group&gt; <span>1</span></summary>
+        <ul class="rows">
+          <li><span class="led led-off" aria-hidden="true"></span><span class="mono">@&lt;channel&gt;<span class="sub">feed found at the first fetch</span></span><button class="btn btn-small" type="button" disabled>remove</button></li>
+        </ul>
+      </details>
+      <div class="add"><span class="field">@channel_name</span><span class="field">group (optional)</span><button class="btn btn-primary" type="button" disabled>Follow</button></div>
+    </section>
+  </main>
+
+  <p class="footer">Design mock · placeholder values · the real page runs on 127.0.0.1 only</p>
+</body>
+</html>

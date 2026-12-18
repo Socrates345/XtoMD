@@ -1,0 +1,475 @@
+/* RSS4 (`xmd serve`) as a control panel — design mock. Industrial HMI
+   style: panels, status LEDs, a gauge, numbered channels, condensed DIN-like
+   type. Adapted from design preview 12 ("Control panel") of another
+   project. Light and dark follow the system setting; no JavaScript. Token
+   names differ from xmd/web/templates/style.css: see README.md. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #dfe3e8;
+  --fg: #14181d;
+  --muted: #46505c;
+  --accent: #0b5cad;
+  --on-accent: #ffffff;
+  --line: #aeb6c0;
+  --surface: #f2f4f6;
+  --edge: #ffffff;
+  --led-ok: #22c55e;
+  --led-warn: #f59e0b;
+  --led-err: #ef4444;
+  --led-off: #9aa3ad;
+  --mono: "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15191e;
+    --fg: #e6eaef;
+    --muted: #9aa5b1;
+    --accent: #ffcc33;
+    --on-accent: #111111;
+    --line: #2c333b;
+    --surface: #1d2228;
+    --edge: #2a3038;
+    --led-off: #4b545e;
+  }
+}
+
+body {
+  color: var(--fg);
+  background: var(--bg);
+  font: 1rem/1.5 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+/* Masthead */
+.top {
+  background: var(--surface);
+  border-bottom: 3px solid var(--accent);
+}
+
+.top-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0.6rem clamp(0.75rem, 3vw, 1.5rem);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chip {
+  padding: 0.15rem 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.top .chip:first-of-type {
+  margin-left: auto;
+}
+
+/* LEDs */
+.led {
+  display: inline-block;
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  background: var(--led-off);
+  border-radius: 50%;
+  vertical-align: 0.05em;
+}
+
+.led-ok {
+  background: var(--led-ok);
+  box-shadow: 0 0 6px var(--led-ok);
+}
+
+.led-warn {
+  background: var(--led-warn);
+}
+
+.led-err {
+  background: var(--led-err);
+  box-shadow: 0 0 6px var(--led-err);
+}
+
+.led-run {
+  background: var(--led-ok);
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0.25; }
+}
+
+/* Dashboard grid */
+main {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 1rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1rem clamp(0.75rem, 3vw, 1.5rem) 2rem;
+}
+
+.panel {
+  grid-column: span 4;
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.panel-wide { grid-column: span 8; }
+.panel-full { grid-column: span 12; }
+
+.panel h2 {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel h2 .ch {
+  font-family: var(--mono);
+}
+
+/* Readouts */
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+.readouts div {
+  padding: 0.45rem 0.7rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.readouts dt {
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.readouts dd {
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Buttons (mock: no action yet) */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.btn {
+  padding: 0.5rem 0.9rem;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 2px 0 var(--line);
+}
+
+.btn-primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Countdown gauge: how much of the wait for the next briefs has passed */
+.gauge-wrap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.gauge {
+  position: relative;
+  width: 8.5rem;
+  aspect-ratio: 1;
+}
+
+.gauge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 225deg, var(--accent) 0 calc(var(--used, 0) * 270deg), var(--line) 0 270deg, transparent 270deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 72%, #000 73%);
+  mask: radial-gradient(circle closest-side, transparent 72%, #000 73%);
+}
+
+/* the needle: 0 % = -135deg, 100 % = +135deg; set --used on .gauge */
+.gauge-needle {
+  position: absolute;
+  left: calc(50% - 1.5px);
+  bottom: 50%;
+  width: 3px;
+  height: 42%;
+  background: var(--fg);
+  border-radius: 2px;
+  transform-origin: 50% 100%;
+  rotate: calc(-135deg + var(--used, 0) * 270deg);
+}
+
+/* the mock: 89 % of the wait gone (the page's until.pct / 100) */
+.gauge-mock {
+  --used: 0.89;
+}
+
+.gauge-cap {
+  position: absolute;
+  inset: calc(50% - 7px);
+  background: var(--fg);
+  border-radius: 50%;
+}
+
+/* Tables */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.table th {
+  padding: 0.35rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+}
+
+.table td {
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.table tbody tr:nth-child(odd) {
+  background: rgb(127 127 127 / 0.07);
+}
+
+.table .num,
+.table .mono {
+  font-family: var(--mono);
+}
+
+.table .num {
+  text-align: right;
+}
+
+/* Log */
+.log {
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.6rem 0.75rem;
+  font: 0.8rem/1.6 var(--mono);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.log li {
+  white-space: pre-wrap;
+}
+
+.log .lvl-warn {
+  color: var(--led-warn);
+}
+
+.footer {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0 clamp(0.75rem, 3vw, 1.5rem) 2rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 60rem) {
+  .panel,
+  .panel-wide {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 40rem) {
+  .panel,
+  .panel-wide {
+    grid-column: span 12;
+  }
+
+  .gauge-wrap {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .led-run {
+    animation: none;
+  }
+}
+
+/* Lists of sources, grouped like the page's `## group` sub-sections */
+.group {
+  margin-top: 0.75rem;
+}
+
+.group summary {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.3rem 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+  font-size: 0.92rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.rows .mono {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.rows .sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.kind {
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.btn-small {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+/* Add forms (mock: no action) */
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.field {
+  flex: 1 1 8rem;
+  padding: 0.4rem 0.55rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.problems {
+  margin-top: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.85rem;
+  border-left: 3px solid var(--led-err);
+  background: color-mix(in srgb, var(--led-err) 8%, transparent);
+}
+
+.hint {
+  margin-top: 0.6rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.brief-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.brief-row b {
+  font-family: var(--mono);
+  font-weight: 400;
+}
+
+.brief-row .sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
