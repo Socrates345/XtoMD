@@ -79,6 +79,8 @@ I like the brief that way and it reads in under 30 min at their pace.
 
 29. **No more readlater files (2026-12-17):** replaces the files of 28. `1_unverified` is kept out of the vault's sync on purpose, so a list living there is of no use; the reader keeps their own lists by hand. The feeds and YouTube briefs are now task lists themselves (`- [ ] [Title](link) — Feed · summary`, the video's thumbnail under it), with no limit per feed, since nothing else lists the rest; past 300 posts the rest wait for the next brief. Removed: `digests/.readlater/`, `deploy/readlater.sh`, the gate's writing to `Read later.md`. `readlater:off` now means listed without a box. The gate ignores `*-readlater*.md` files.
 
+30. **A recap feed is summed up, the RSS brief, thumbnails first (2026-12-19):** a busy news feed marked `recap:on` was a wall of titles on one line, unreadable. The model now sums it up (`xmd/feeds/recap.py`, `prompts/recap_feed.md`): a few items with their links, checked as the X summaries are. This changes the "no model" rule of 26 and 27 for those feeds only; the brief is still written first and without waiting for a model, the titles then listed one per line. The feeds brief is renamed RSS brief (`-rss-brief.md`; older `-feeds-brief.md` files and a VPS not updated yet are still read). In the YouTube brief the thumbnail is above each video's text; `readlater` leaves out the lines under a ticked task, since the link is now on the second one.
+
 ## Weak spots and open items
 
 - Large regular chunks sometimes collapse to the schema minimum (`regular-03`: 8 items, 305 words against 886 wanted); ~45% of regular posts are cited, recap 21–36%. Item overshoot is not rejected. Tiny remainder chunks cost a whole call each (merging them saves ~1 min).

@@ -128,13 +128,24 @@ class SetupError(RuntimeError):
 # --- the links ---------------------------------------------------------------------------------------------------
 
 
+_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 _TASK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]")
 
 
 def unticked(text: str) -> str:
     """`text` without its done tasks: a task whose box holds anything but a space (`[x]`, `[-]`, `[>]`...) is left
-    out, every other line (an open task, a plain link, a note) stays."""
-    return "\n".join(line for line in text.split("\n") if (m := _TASK.match(line)) is None or m.group(1) == " ")
+    out with the indented text under it (a video's link, below its thumbnail); every other line (an open task, a plain
+    link, a note) stays."""
+    kept: list[str] = []
+    done = False  # inside a done task
+    for line in text.split("\n"):
+        if m := _TASK.match(line):
+            done = m.group(1) != " "
+        elif not line[:1].isspace() or not line.strip() or _ITEM.match(line):
+            done = False
+        if not done:
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def load_state(path: Path) -> set[str]:

@@ -180,11 +180,11 @@ def test_only_the_key_of_the_backend_in_use_is_shown_and_sources_yaml_counts(con
 
 
 def test_the_newest_brief_of_each_kind_travels_whole_and_an_old_vps_sending_less_is_fine(config, tmp_path):
-    (tmp_path / "digests" / "2026-12-15-6pm-feeds-brief.md").write_text(
-        "# Feeds brief — 2026-12-15\n\n**2 new from 1 feed**\n", encoding="utf-8")
+    (tmp_path / "digests" / "2026-12-15-6pm-rss-brief.md").write_text(
+        "# RSS brief — 2026-12-15\n\n**2 new from 1 feed**\n", encoding="utf-8")
     status = _status(config)
-    assert sorted(status.briefs) == ["feeds", "x"] and "# Brief" in status.briefs["x"].text
-    assert status.briefs["feeds"].size == "2 new from 1 feed"
+    assert sorted(status.briefs) == ["rss", "x"] and "# Brief" in status.briefs["x"].text
+    assert status.briefs["rss"].size == "2 new from 1 feed"
     back, _ = from_json(to_json(status, MADE))
     assert back.briefs == status.briefs
     raw = json.loads(to_json(status, MADE))
@@ -213,3 +213,10 @@ def test_systemds_next_run_is_moved_to_the_configured_clock_or_left_as_it_says_i
     assert next_run_on(said, paris) == here.astimezone(paris).strftime("%Y-%m-%d %H:%M")
     assert next_run_on("n/a", paris) == "n/a"
     assert next_run_on("Tue 2026-12-16 18:00:00 XYZT", paris) == "Tue 2026-12-16 18:00:00 XYZT"
+
+
+def test_a_vps_not_updated_yet_sends_its_rss_brief_under_the_old_name():
+    from xmd.web.snapshot import _read_briefs
+
+    sent = {"briefs": {"feeds": {"name": "2026-12-18-6pm-feeds-brief.md", "at": "", "size": "", "text": "# Feeds"}}}
+    assert _read_briefs(sent)["rss"].text == "# Feeds"

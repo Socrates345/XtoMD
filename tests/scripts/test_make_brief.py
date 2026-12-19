@@ -52,9 +52,9 @@ class World:
                                                                  update=self._feeds_update))
         monkeypatch.setattr(make_brief, "feed_briefs", SimpleNamespace(write_briefs=self._feed_briefs))
 
-    def _feed_briefs(self, path):
+    def _feed_briefs(self, path, sum_up=None):
         self.calls.append(("feed-briefs", path))
-        done = SimpleNamespace(line=lambda: "feeds: 3 new in 2026-09-21-10am-feeds-brief.md")
+        done = SimpleNamespace(line=lambda: "feeds: 3 new in 2026-09-21-10am-rss-brief.md")
         return [done], []
 
     def _feeds_update(self, path):
@@ -432,7 +432,7 @@ def test_the_feeds_and_their_briefs_come_first_when_rss_md_lists_any(monkeypatch
     assert make_brief.main(["--24h"]) == 0
     assert world.steps == ["feeds", "feed-briefs", "warm-up", "fetch", "digest", "run_system", "assemble"]
     out = capsys.readouterr().out
-    assert "3 new post(s)" in out and "3 new in 2026-09-21-10am-feeds-brief.md" in out
+    assert "3 new post(s)" in out and "3 new in 2026-09-21-10am-rss-brief.md" in out
     world.calls.clear()
     assert make_brief.main(["--24h", "--no-fetch"]) == 0
     assert "feeds" not in world.steps and "feed-briefs" in world.steps  # written from what was fetched before
@@ -454,4 +454,4 @@ def test_feeds_that_fail_altogether_never_stop_the_brief(monkeypatch, tmp_path, 
 
     assert make_brief.main(["--24h"]) == 0
     assert world.steps == ["feeds", "warm-up", "fetch", "digest", "run_system", "assemble"]
-    assert "feeds: no feeds brief this time (RuntimeError: database is locked)" in capsys.readouterr().out
+    assert "feeds: no RSS brief this time (RuntimeError: database is locked)" in capsys.readouterr().out

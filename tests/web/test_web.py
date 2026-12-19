@@ -398,17 +398,17 @@ def test_the_latest_brief_is_read_on_its_own_page_its_markup_kept_and_nothing_it
 
 def test_the_feeds_and_youtube_briefs_are_read_on_pages_of_their_own(world):
     client = _login(world)
-    assert client.get("/brief/feeds").status_code == 404 and client.get("/brief/other").status_code == 404
+    assert client.get("/brief/rss").status_code == 404 and client.get("/brief/other").status_code == 404
     digests = world["tmp"] / "digests"
     (digests / "2026-12-16-6pm-24h-brief.md").write_text("# X brief\n\n**12 posts**\n", encoding="utf-8")
-    (digests / "2026-12-16-6pm-feeds-brief.md").write_text(
-        "# Feeds brief — 2026-12-16\n\n**1 new from 1 feed**\n\n## 📰 New to read — 1\n\n- [A post](https://blog.example.org/a)\n",
+    (digests / "2026-12-16-6pm-rss-brief.md").write_text(
+        "# RSS brief — 2026-12-16\n\n**1 new from 1 feed**\n\n## 📰 New to read — 1\n\n- [A post](https://blog.example.org/a)\n",
         encoding="utf-8")
     home = client.get("/").text
-    assert 'href="/brief/x"' in home and 'href="/brief/feeds"' in home and 'href="/brief/youtube"' not in home
+    assert 'href="/brief/x"' in home and 'href="/brief/rss"' in home and 'href="/brief/youtube"' not in home
     assert "1 new from 1 feed" in home and "YouTube brief" in home
-    page = client.get("/brief/feeds").text
-    assert "Feeds brief" in page and 'href="https://blog.example.org/a"' in page
+    page = client.get("/brief/rss").text
+    assert "RSS brief" in page and 'href="https://blog.example.org/a"' in page
     assert "12 posts" in client.get("/brief").text  # /brief is still the X brief
 
 

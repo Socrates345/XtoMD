@@ -119,7 +119,7 @@ def test_only_hide_and_duplicates_across_feeds_are_marked_but_not_shown(tmp_path
 
 
 def announce(config):
-    """What the next feeds brief would say, nothing marked: the posts still wait."""
+    """What the next RSS brief would say, nothing marked: the posts still wait."""
     paths = feed_paths(config)
     if not paths.db.exists():
         return prepare([], [], {})
@@ -144,11 +144,11 @@ def test_update_then_a_feeds_brief_end_to_end(tmp_path):
         ["https://inside.example.org/feed: blocked address"]
     assert announce(config).shown == 2
     written, failed = write_briefs(config, NOW)
-    assert failed == [] and [(w.kind, w.shown) for w in written] == [("feeds", 2)]
+    assert failed == [] and [(w.kind, w.shown) for w in written] == [("rss", 2)]
     lines = written[0].brief.read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "# Feeds brief — 2026-12-09" and lines[2] == "**2 new from 2 feeds**"
+    assert lines[0] == "# RSS brief — 2026-12-09" and lines[2] == "**2 new from 2 feeds**"
     assert lines[4] == f"{HEADING} — 2"
-    assert written[0].brief.name.endswith("-feeds-brief.md")
+    assert written[0].brief.name.endswith("-rss-brief.md")
     assert announce(config).shown == 0 and write_briefs(config, NOW) == ([], [])  # said once
     with web.client() as client:
         again = run.update(config, NOW + timedelta(minutes=30), client, resolver)
@@ -281,7 +281,7 @@ def test_posts_past_the_cap_wait_for_the_next_brief_and_readlater_off_has_no_box
     assert "[P2](" in "\n".join(prepare(store.pending(), [plain], store.feed_rows()).block)
 
 
-def test_a_recap_feed_has_its_posts_on_one_line_and_the_others_keep_theirs(tmp_path):
+def test_a_recap_feed_without_a_model_lists_a_title_per_line_and_the_others_keep_theirs(tmp_path):
     other = Feed(url="https://example.substack.com/feed")
     news = Feed(url=BLOG.url, name="Example News", recap=True)
     store = _store(tmp_path, news, other)
@@ -289,8 +289,9 @@ def test_a_recap_feed_has_its_posts_on_one_line_and_the_others_keep_theirs(tmp_p
     _fetch(store, other, _post("c", 1, url="https://example.substack.com/p/c", subtitle="kept"))
     out = prepare(store.pending(), [news, other], store.feed_rows())
     assert out.block[2:] == [
-        "- **Example News** · 2 new\n"
-        "  [A](https://blog.example.org/a) · [title withheld (blocked pattern)](https://blog.example.org/b)",
+        "- **Example News** · 2 new",
+        "  - [A](https://blog.example.org/a)",
+        "  - [title withheld (blocked pattern)](https://blog.example.org/b)",
         "- [ ] [C](https://example.substack.com/p/c) — Example Blog · kept"]
     assert out.shown == 3 and out.sources == 2 and len(out.announced) == 3  # counted and said once, like any post
 
@@ -303,7 +304,7 @@ def test_a_recap_title_is_shortened_and_a_comments_only_subtitle_is_left_out(tmp
     _fetch(store, other, _post("c", 1, url="https://example.substack.com/p/c", subtitle="Comments"),
            _post("d", 1, url="https://example.substack.com/p/d", subtitle="12 comments"))
     block = prepare(store.pending(), [news, other], store.feed_rows()).block
-    recap_line = block[2].split("\n")[1]
-    assert len(recap_line.split("](")[0]) <= announcing.RECAP_TITLE + 4
-    assert block[3:5] == ["- [ ] [C](https://example.substack.com/p/c) — Example Blog",
+    recap_line = block[3]
+    assert len(recap_line.split("](")[0]) <= announcing.RECAP_TITLE + 6
+    assert block[4:6] == ["- [ ] [C](https://example.substack.com/p/c) — Example Blog",
                           "- [ ] [D](https://example.substack.com/p/d) — Example Blog"]

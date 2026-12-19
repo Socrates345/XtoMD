@@ -1,5 +1,5 @@
 // The feeds you follow: Substack, blogs, any RSS or Atom feed, YouTube channels. One per line, as in x.md.
-// Their new posts go to the daily feeds brief ("New to read") (docs/usage.md#feeds).
+// Their new posts go to the daily RSS brief ("New to read") (docs/usage.md#feeds).
 // Every line here is a comment: take the "//" off a line to follow that feed, or add your own.
 //
 // A feed is:
@@ -13,7 +13,7 @@
 //   name:Example Econ       credited instead of the feed's own title
 //   priority:high           its new posts come first in their group
 //   readlater:off           listed in the brief without a box to tick
-//   recap:on                all its new posts in one item: titles as links, no box, no summary
+//   recap:on                a busy news feed: its new posts summed up by the model in a few items, no box
 //   only:a, b               keeps only the posts whose title or subtitle has one of these keywords
 //   hide:a, b               drops the posts whose title or subtitle has one of these keywords
 // After a "## group" header: readlater, only and hide, for every feed of the group.

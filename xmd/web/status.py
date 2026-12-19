@@ -27,7 +27,7 @@ TIMER = "xmd-brief.timer"
 MAX_BRIEF = 1_500_000  # characters (briefs measured up to ~1 MB) of the newest brief the page shows; a longer one is cut, and says so
 KEYS = (X_API_KEY_ENV_VAR, TWEETAPI_API_KEY_ENV_VAR, API_KEY_ENV_VAR)
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-BRIEF_KINDS = {"x": "X", "feeds": "Feeds", "youtube": "YouTube"}  # kind -> its name on the page, in the page's order
+BRIEF_KINDS = {"x": "X", "rss": "RSS", "youtube": "YouTube"}  # kind -> its name on the page, in the page's order
 
 
 @dataclass

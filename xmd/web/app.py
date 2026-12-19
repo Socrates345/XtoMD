@@ -160,7 +160,7 @@ def make_app(config: str | Path, sessions: Sessions, port: int, launch=_launch, 
         return page(request, session)
 
     async def brief(request: Request):
-        """The newest brief of a kind (X, feeds, YouTube; /brief is X's), to read: this machine's, or the VPS's as
+        """The newest brief of a kind (X, RSS, YouTube; /brief is X's), to read: this machine's, or the VPS's as
         its last snapshot carried it."""
         if gate(request) is None:
             return message("Not logged in: open the link the UI printed when it started.", 401)

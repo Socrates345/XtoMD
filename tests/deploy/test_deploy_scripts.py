@@ -703,7 +703,7 @@ def test_the_readers_own_lists_are_neither_scanned_nor_moved_and_no_note_is_writ
 
 
 def test_the_notification_counts_what_the_feeds_brought(repo, tmp_path):
-    (repo / "brief-text").write_text("# Feeds brief — 2026-10-06\n\n**9 lines**\n\n## 📰 New to read — 3\n\n"
+    (repo / "brief-text").write_text("# RSS brief — 2026-10-06\n\n**9 lines**\n\n## 📰 New to read — 3\n\n"
                                      "## 📺 New to watch — 2\n", encoding="utf-8")
     dest = tmp_path / "briefs"
     curl = tmp_path / "bin" / "curl"

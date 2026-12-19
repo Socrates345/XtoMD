@@ -20,7 +20,7 @@ It runs on your laptop, or on a small VPS that sends the brief to your phone eve
 ```mermaid
 flowchart LR
     A["sources/x.md"] --> B["fetch tweets"] --> D["LLM summary"] --> F["X brief"]
-    R["sources/rss.md, yt.md"] --> G["fetch feeds"] -->|"new posts, no LLM"| N["feeds brief"]
+    R["sources/rss.md, yt.md"] --> G["fetch feeds"] -->|"new posts"| N["RSS brief"]
     G -->|"new videos, no LLM"| Y["YouTube brief"]
 ```
 
@@ -41,10 +41,10 @@ ACME confirms the Globex deal will close in Q1.
 - 🔥 ACME and Globex agree to merge — All-stock deal, closing in Q1. (@alice · @dave +2)
 ```
 
-And beside it, `…-feeds-brief.md` (and `…-youtube-brief.md`, `## 📺 New to watch`):
+And beside it, `…-rss-brief.md` (and `…-youtube-brief.md`, `## 📺 New to watch`):
 
 ```markdown
-# Feeds brief — 2026-10-15
+# RSS brief — 2026-10-15
 **1 new from 1 feed**
 
 ## 📰 New to read — 1

@@ -32,7 +32,7 @@ scripts/make_brief.py                                          _sync_playground/
    |                                                           _sync_playground/2_verified (synced)
    |- summarize   -->  Venice
    '- assemble    -->  digests/DATE-HOUR-24h-X-brief.md
-                       (and the feeds and YouTube briefs)
+                       (and the RSS and YouTube briefs)
 deploy/brief.sh: notify  --- HTTPS --->  ntfy.sh  ---------->  ntfy app: "brief ready"
 deploy/vps/ui-entry.sh  <--- SSH tunnel to 127.0.0.1:8787 ---  button: open-settings-ui (browser)
 ```
@@ -238,7 +238,7 @@ The gate holds only if the phone's Obsidian runs nothing from note content (no D
 | Each feed's site | The VPS's IP, that something calls itself `XtoMD-feeds` and asks for its feed, as any feed reader does | Their own logs |
 | The VPS host | Whatever is on the disk: `sources.yaml` (keys), `sources/x.md`, `sources/rss.md` and `sources/yt.md` (what you follow), `xmd.db`, `feeds.db`, the briefs | Until you delete it |
 | The phone | The briefs; when it runs alone, also the keys and the follow list, in Termux's private storage | Until you delete it |
-| The laptop's page (`xmd serve`) | The VPS's follow lists, last fetch and its problems, feed states, the newest X, feeds and YouTube briefs, next run, and whether each key is set (never a key), over SSH | In memory, until the page stops |
+| The laptop's page (`xmd serve`) | The VPS's follow lists, last fetch and its problems, feed states, the newest X, RSS and YouTube briefs, next run, and whether each key is set (never a key), over SSH | In memory, until the page stops |
 
 Venice's retention is a promise that cannot be checked from outside. Handles are not masked: a post's text identifies its author anyway. As on the laptop, image tweets and priority tweets never reach the model for a summary; with `language:` set, the ones in a language you don't read are sent to it to be translated.
 

@@ -20,6 +20,7 @@ SECTION_PROMPT = DEFAULT_PROMPT.with_name("section.md")
 DETECT_PROMPT = DEFAULT_PROMPT.with_name("detect.md")
 TRANSLATE_PROMPT = DEFAULT_PROMPT.with_name("translate.md")
 ADS_PROMPT = DEFAULT_PROMPT.with_name("ads.md")
+RECAP_FEED_PROMPT = DEFAULT_PROMPT.with_name("recap_feed.md")
 
 # Every object in a schema names all its keys as required and allows no others: a hosted server's strict mode
 # (Venice, OpenAI) refuses a schema that doesn't, and a local one loses nothing by it.
@@ -111,6 +112,14 @@ def load_section_prompt(path: Path | str = SECTION_PROMPT, language: Language | 
     text = _FRONTMATTER.sub("", Path(path).read_text(encoding="utf-8"), count=1)
     if language:
         text = _with_rule(text, section_language_rule(language), path)
+    return text.strip() + "\n"
+
+
+def load_recap_feed_prompt(path: Path | str = RECAP_FEED_PROMPT, language: Language | None = None) -> str:
+    """The system prompt for summing up a `recap:on` feed (xmd/feeds/recap.py), with `language`'s rule when given."""
+    text = _FRONTMATTER.sub("", Path(path).read_text(encoding="utf-8"), count=1)
+    if language:
+        text = _with_rule(text, brief_language_rule(language), path)
     return text.strip() + "\n"
 
 

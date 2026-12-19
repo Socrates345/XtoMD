@@ -41,11 +41,11 @@ def test_posts_and_videos_get_a_brief_each_and_no_other_file(tmp_path):
 
     assert failed == []
     by_kind = {w.kind: w for w in written}
-    assert by_kind["feeds"].brief.name == "2026-12-17-6pm-feeds-brief.md"
+    assert by_kind["rss"].brief.name == "2026-12-17-6pm-rss-brief.md"
     assert by_kind["youtube"].brief.name == "2026-12-17-6pm-youtube-brief.md"
-    feeds = by_kind["feeds"].brief.read_text(encoding="utf-8")
+    feeds = by_kind["rss"].brief.read_text(encoding="utf-8")
     videos = by_kind["youtube"].brief.read_text(encoding="utf-8")
-    assert feeds.splitlines()[:5] == ["# Feeds brief — 2026-12-17", "", "**2 new from 1 feed**", "",
+    assert feeds.splitlines()[:5] == ["# RSS brief — 2026-12-17", "", "**2 new from 1 feed**", "",
                                       "## 📰 New to read — 2"]
     assert videos.splitlines()[:5] == ["# YouTube brief — 2026-12-17", "", "**1 new from 1 channel**", "",
                                        "## 📺 New to watch — 1"]
@@ -71,7 +71,7 @@ def test_a_kind_with_nothing_new_writes_nothing_and_a_brief_never_replaces_anoth
     assert not list(first.brief.parent.glob("*-youtube-brief*.md"))
     _news(store, BLOG, "Second")
     [second], _ = write_briefs(config, NOW)
-    assert second.brief.name == "2026-12-17-6pm-feeds-brief-2.md"
+    assert second.brief.name == "2026-12-17-6pm-rss-brief-2.md"
 
 
 def test_one_kind_failing_costs_the_other_nothing_and_its_posts_wait(tmp_path, monkeypatch):
@@ -82,13 +82,13 @@ def test_one_kind_failing_costs_the_other_nothing_and_its_posts_wait(tmp_path, m
     real = briefs.render
 
     def render(kind, announced, now):
-        if kind == "feeds":
+        if kind == "rss":
             raise OSError("disk full")
         return real(kind, announced, now)
 
     monkeypatch.setattr(briefs, "render", render)
     written, failed = write_briefs(config, NOW)
-    assert [w.kind for w in written] == ["youtube"] and failed == ["feeds: OSError: disk full"]
+    assert [w.kind for w in written] == ["youtube"] and failed == ["rss: OSError: disk full"]
     assert [r["title"] for r in store.pending()] == ["A post"]
 
 
@@ -96,7 +96,8 @@ def test_a_files_kind_is_read_from_its_name():
     assert kind_of("2026-12-17-6pm-24h-brief.md") == "x"
     assert kind_of("2026-12-17-6pm-24h-keep30-brief-2.md") == "x"
     assert kind_of("2026-12-17-6pm-24h-X-brief.md") == "x"
-    assert kind_of("2026-12-17-6pm-feeds-brief.md") == "feeds"
+    assert kind_of("2026-12-17-6pm-rss-brief.md") == "rss"
+    assert kind_of("2026-12-17-6pm-feeds-brief-2.md") == "rss"  # its name until 2026-12-19
     assert kind_of("2026-12-17-6pm-youtube-brief-3.md") == "youtube"
 
 
@@ -110,9 +111,10 @@ def test_every_video_listed_has_its_box_summary_and_thumbnail(tmp_path):
     by_kind = {w.kind: w for w in write_briefs(config, NOW)[0]}
     videos = by_kind["youtube"].brief.read_text(encoding="utf-8")
     for link, video in zip(links, ("abcdefghijk", "-bcdefghij_")):
-        assert f"]({link}) — Example Channel · What it is about\n  ![](https://i.ytimg.com/vi/{video}/mqdefault.jpg)\n" in videos
-    assert "![" not in by_kind["feeds"].brief.read_text(encoding="utf-8")
-    assert videos.count("\n- [ ] [Video ") == 2
+        assert f"- [ ] ![](https://i.ytimg.com/vi/{video}/mqdefault.jpg)\n  [Video " in videos
+        assert f"]({link}) — Example Channel · What it is about\n" in videos
+    assert "![" not in by_kind["rss"].brief.read_text(encoding="utf-8")
+    assert videos.count("\n  [Video ") == 2
 
 
 def test_the_web_page_keeps_a_thumbnail_in_its_videos_item():
@@ -151,8 +153,8 @@ def test_an_albums_art_tracks_are_one_item_with_one_cover(tmp_path):
             channel="Example Artist - Topic")
     videos = _youtube_brief(config)
     assert videos.count("mqdefault.jpg") == 1
-    assert "- [ ] 💿 **Night Drive** — Example Artist - Topic · 4 tracks\n" \
-           "  ![](https://i.ytimg.com/vi/video000000/mqdefault.jpg)\n" \
+    assert "- [ ] ![](https://i.ytimg.com/vi/video000000/mqdefault.jpg)\n" \
+           "  💿 **Night Drive** — Example Artist - Topic · 4 tracks\n" \
            "  [Intro](https://www.youtube.com/watch?v=video000000) · [Night Drive](" in videos
 
 

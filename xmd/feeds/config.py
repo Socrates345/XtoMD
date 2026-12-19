@@ -5,7 +5,7 @@ The same grammar as sources/x.md (xmd/core/config.py), with a feed's address whe
     // a comment
     substack:example                         // https://example.substack.com/feed
     https://blog.example.org/feed | name:Example Blog
-    https://news.example.org/rss | recap:on  // its new posts on one line, titles alone
+    https://news.example.org/rss | recap:on  // its new posts summed up in a few items
 
     ## economics | readlater:off
     https://example.com/rss.xml | priority:high
@@ -62,7 +62,7 @@ class Feed:
     group: str = ""  # from a `## group` header, lowercased; "" = none
     priority: bool = False  # `priority:high`: its new posts are listed first in their group
     readlater: bool = True  # `readlater:off`, its own or its group's: listed in the brief without a box to tick
-    recap: bool = False  # `recap:on` (rss.md only): its new posts on one line, titles alone
+    recap: bool = False  # `recap:on` (rss.md only): its new posts summed up by the model (recap.py)
     only: tuple[str, ...] = ()  # keep only the posts whose title or subtitle has one of these keywords
     hide: tuple[str, ...] = ()  # drop the posts whose title or subtitle has one of these keywords
     platform: str = ""  # "substack" | "youtube" when the address says so; "" = found out at fetch time

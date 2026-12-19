@@ -12,26 +12,28 @@ Block, one task per post, grouped as rss.md groups them (priority feeds first in
     - [ ] [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move…
     - [ ] [Release 2.0](https://blog.example.org/release-2) — Example Blog
 
-A YouTube channel's video has its thumbnail under its line:
+A YouTube channel's video has its thumbnail above its text:
 
-    - [ ] [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel · What it is about…
-      ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
+    - [ ] ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
+      [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel · What it is about…
 
 A channel that posts more than THUMBNAILS_A_DAY videos in a day has only that many with their thumbnail; the rest of
 that day are links on one more task. A day's videos that are tracks of one album (YouTube's own "Provided to YouTube
 by" art tracks, or titles sharing the album's name and a music word) are one task: the album, one cover, its tracks:
 
-    - [ ] 💿 **An Album** — Example Artist · 12 tracks
-      ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
+    - [ ] ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
+      💿 **An Album** — Example Artist · 12 tracks
       [First song](https://www.youtube.com/watch?v=abcdefghijk) · [Second song](https://www.youtube.com/watch?v=…)
     - [ ] **Example Channel** · 4 more that day
       [Fourth video](https://www.youtube.com/watch?v=…) · [Fifth video](https://www.youtube.com/watch?v=…)
 
 A feed or group marked `readlater:off` has its posts listed without a box. One marked
-`recap:on` (a feed's own line in rss.md) has them all in one item, titles alone (shortened to RECAP_TITLE):
+`recap:on` (a feed's own line in rss.md) is summed up by the model (recap.py): a few items, each linking the posts it
+draws on. A post no item covers is listed by its title, and without a model every post is:
 
-    - **Example News** · 2 new
-      [First title](https://news.example.org/1) · [Second title](https://news.example.org/2)
+    - **Example News** · 4 new, summed up
+      - **Two firewalls under attack** — Example and Sample products are exploited; fixes are out. [1](…) · [2](…)
+      - [A title no item covers](https://news.example.org/3)
 
 A subtitle that is only an aggregator's "Comments" link says nothing about the post and is left out (parse.py).
 """
@@ -39,6 +41,7 @@ A subtitle that is only an aggregator's "Comments" link says nothing about the p
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
 
@@ -48,12 +51,13 @@ from ..digest.render import _inline
 from ..ingest.filters import mentions
 from .config import Feed, platform_of
 from .parse import boilerplate
+from .recap import Recap
 
-HEADING = "## 📰 New to read"  # the feeds brief's block (deploy/brief.sh counts its posts from it)
+HEADING = "## 📰 New to read"  # the RSS brief's block (deploy/brief.sh counts its posts from it)
 IN_BLOCK = 300  # posts one brief may list; the rest are not marked as said, so the next brief has them
 WITHHELD = "title withheld (blocked pattern)"
 THUMBNAILS_A_DAY = 3  # videos of one channel shown with their picture per day; the rest of the day: links on one line
-RECAP_TITLE = 90  # characters of a title in a `recap:on` item
+RECAP_TITLE = 120  # characters of a title in a `recap:on` feed's list
 ALBUM_TRACKS = 3  # one channel's videos of a day that make an album, at least
 _VIDEO = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/)|youtu\.be/)"
                     r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
@@ -117,6 +121,32 @@ def _links_item(first: str, heads: list[str]) -> str:
     it would trip the gate."""
     line = f"{first}\n  {' · '.join(heads)}"
     return f"{first}\n  {WITHHELD}" if blocked(line) else line
+
+
+def _recap_lines(rows: list, source: str, sum_up: Callable[[str, list[tuple[str, str]]], Recap] | None) -> list[str]:
+    """A `recap:on` feed: its name, then under it the model's items with the links of their posts, then one line
+    per post no item covers (all of them without a model). An item the gate would refuse is left out, its posts
+    listed."""
+    recap = sum_up(source, [(row["title"], _plain_words(row["subtitle"])) for row in rows]) if sum_up else Recap()
+    items: list[str] = []
+    covered: set[int] = set()
+    for item in recap.items:
+        links = [md_target(link) for k in item.posts if (link := _link(rows[k]))]
+        line = f"  - **{_inline(item.headline, 0)}**" + (f" — {_inline(item.detail, 0)}" if item.detail else "")
+        line += "".join(f"{' · ' if n > 1 else ' '}[{n}]({link})" for n, link in enumerate(links, 1))
+        if not links or len(links) < len(item.posts) or blocked(line):
+            continue
+        items.append(line)
+        covered.update(item.posts)
+    first = f"- **{source}** · {len(rows)} new" + (", summed up" if items else "")
+    if recap.error:
+        first += " *(not all summed up)*" if items else " *(no summary: the model gave none)*"
+    rest = [f"  - {_head(row, RECAP_TITLE)}" for k, row in enumerate(rows) if k not in covered]
+    return [first, *items, *(f"  - {WITHHELD}" if blocked(line) else line for line in rest)]
+
+
+def _plain_words(subtitle: str) -> str:
+    return "" if not subtitle or boilerplate(subtitle) else subtitle
 
 
 # --- a channel's day of videos: an album, or a few with their picture and the rest as links ---------------------
@@ -186,14 +216,14 @@ def _album(rows: list, channel: str) -> tuple[str, list, list[str]]:
 
 
 def _video_line(row, box: str, source: str) -> str:
-    """One video: its task line, and its thumbnail under it."""
+    """One video: a task, its thumbnail first and its text under it."""
     link = _link(row)
     subtitle = _subtitle(row["subtitle"])
-    line = f"- {box}{_head(row)} — {source}" + (f" · {subtitle}" if subtitle else "")
-    if blocked(line):  # a last look, in case escaping ever produced a pattern
+    text = f"{_head(row)} — {source}" + (f" · {subtitle}" if subtitle else "")
+    if blocked(text):  # a last look, in case escaping ever produced a pattern
         return f"- {box}{WITHHELD} — {source}"
     picture = _thumbnail(link) if link else ""
-    return line + (f"\n  ![]({picture})" if picture else "")
+    return f"- {box}![]({picture})\n  {text}" if picture else f"- {box}{text}"
 
 
 def _channel_lines(rows: list, feed: Feed, box: str, source: str, channel: str) -> list[str]:
@@ -207,12 +237,12 @@ def _channel_lines(rows: list, feed: Feed, box: str, source: str, channel: str) 
         name, album_rows, tracks = _album(day_rows, channel)
         if album_rows:
             title = _title(name, 120)
-            first = f"- {box}💿 **{title}** — {source} · {len(album_rows)} tracks"
+            first = f"💿 **{title}** — {source} · {len(album_rows)} tracks"
             link = _link(album_rows[0])
             cover = _thumbnail(link) if link else ""
             heads = [_head(row, 120, track) for row, track in zip(album_rows, tracks)]
             item = _links_item(first, heads)
-            lines.append(item.replace("\n", f"\n  ![]({cover})\n", 1) if cover and WITHHELD not in item else item)
+            lines.append(f"- {box}![]({cover})\n  {item}" if cover and WITHHELD not in item else f"- {box}{item}")
         rest = [row for row in day_rows if row not in album_rows]
         lines += [_video_line(row, box, source) for row in rest[:THUMBNAILS_A_DAY]]
         if more := rest[THUMBNAILS_A_DAY:]:
@@ -246,8 +276,10 @@ def _problems(feeds: list[Feed], rows: dict) -> list[str]:
     return [f"*Feeds {' · '.join(said)}*"] if said else []
 
 
-def prepare(pending: list, feeds: list[Feed], feed_rows: dict, heading: str = HEADING) -> Announcement:
-    """The block (under `heading`) for the posts in `pending` (FeedStore.pending()) of `feeds`.
+def prepare(pending: list, feeds: list[Feed], feed_rows: dict, heading: str = HEADING,
+            sum_up: Callable[[str, list[tuple[str, str]]], Recap] | None = None) -> Announcement:
+    """The block (under `heading`) for the posts in `pending` (FeedStore.pending()) of `feeds`; `sum_up` writes the
+    summary of a `recap:on` feed (recap.Summarizer), without it their posts are listed.
     A post of a feed not in `feeds` waits: one no longer listed is announced if it comes back, forgotten otherwise;
     one of the other brief's kind (briefs.py gives each its own feeds) is left to that brief."""
     out = Announcement()
@@ -282,9 +314,8 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, heading: str = HE
                 continue
             source = _source(feed, rows[0]["feed_title"], feed.url)
             box = "[ ] " if feed.readlater else ""
-            if feed.recap:  # one item: the feed's name, then its titles as links
-                group_lines.append(_links_item(f"- **{source}** · {len(rows)} new",
-                                               [_head(row, RECAP_TITLE) for row in rows]))
+            if feed.recap:
+                group_lines += _recap_lines(rows, source, sum_up)
             elif (feed.platform or platform_of(feed.url)) == "youtube":
                 channel = feed.name or rows[0]["feed_title"] or _handle(feed)
                 group_lines += _channel_lines(rows, feed, box, source, channel)

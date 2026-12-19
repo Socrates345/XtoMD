@@ -92,7 +92,7 @@ notify() {  # notify TITLE TAG MESSAGE
         || echo "the notification could not be sent (XMD_NOTIFY_URL in .env)" >&2
 }
 names="$(printf '%s\n' "${new[@]##*/}")"
-# and how many feed posts and videos, counts only: the feeds and YouTube briefs' headings say how many are new
+# and how many feed posts and videos, counts only: the RSS and YouTube briefs' headings say how many are new
 count() {  # the number after the first "## <heading> — " in the new briefs
     local brief n total=0
     for brief in "${new[@]}"; do

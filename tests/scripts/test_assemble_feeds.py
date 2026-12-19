@@ -33,4 +33,4 @@ def test_the_x_brief_says_nothing_of_the_feeds_and_leaves_their_news_to_their_ow
     assert brief.startswith("# X brief — ") and "New to read" not in brief and "Why rates stay high" not in brief
     assert list((tmp_path / "digests").rglob("*-readlater*.md")) == []
     assert [p.name.endswith("-X-brief.md") for p in (tmp_path / "digests").glob("*-brief*.md")] == [True]
-    assert len(store.pending()) == 1  # still waiting for the feeds brief
+    assert len(store.pending()) == 1  # still waiting for the RSS brief

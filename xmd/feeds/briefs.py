@@ -1,7 +1,8 @@
 """The feeds' own daily briefs, apart from the X brief: one for the posts of rss.md's feeds (news to read), one for
-the videos of the YouTube channels (yt.md's, and any YouTube feed rss.md lists). No LLM: each is a dated list.
+the videos of the YouTube channels (yt.md's, and any YouTube feed rss.md lists). Each is a dated list;
+only a feed marked `recap:on` is summed up by the model (recap.py), and the brief is written without one too.
 
-    digests/2026-12-17-6pm-feeds-brief.md        # Feeds brief — 2026-12-17, then "## 📰 New to read — N"
+    digests/2026-12-17-6pm-rss-brief.md          # RSS brief — 2026-12-17, then "## 📰 New to read — N"
     digests/2026-12-17-6pm-youtube-brief.md      # YouTube brief — 2026-12-17, then "## 📺 New to watch — N"
 
 A brief is written only when its kind has something new, and never replaces another (`...-brief-2.md`). What it
@@ -18,29 +19,31 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..core.config import read_timezone
+from ..core.config import read_language, read_timezone
 from ..summary.brief import brief_stamp
 from .announce import HEADING, Announcement, prepare
 from .config import Feed, feed_paths, platform_of, read_feeds
+from .recap import Summarizer
 from .store import FeedStore
 
-FEEDS, YOUTUBE = "feeds", "youtube"
+RSS, YOUTUBE = "rss", "youtube"
 KINDS = {  # kind -> (title, block heading, what one source is called)
-    FEEDS: ("Feeds brief", HEADING, "feed"),
+    RSS: ("RSS brief", HEADING, "feed"),
     YOUTUBE: ("YouTube brief", "## 📺 New to watch", "channel"),
 }
-_KIND = re.compile(rf"-({'|'.join(KINDS)})-brief(?:-\d+)?\.md")
+OLD_KINDS = {"feeds": RSS}  # what the RSS brief was called until 2026-12-19: its files, and a VPS not updated yet
+_KIND = re.compile(rf"-({'|'.join([*KINDS, *OLD_KINDS])})-brief(?:-\d+)?\.md")
 
 
 def kind_of(name: str) -> str:
-    """Which brief a file is, from its name: "feeds", "youtube", or "x" (any other `*-brief*.md`)."""
+    """Which brief a file is, from its name: "rss", "youtube", or "x" (any other `*-brief*.md`)."""
     m = _KIND.search(name)
-    return m.group(1) if m else "x"
+    return OLD_KINDS.get(m.group(1), m.group(1)) if m else "x"
 
 
 def feed_kind(feed: Feed) -> str:
-    """The brief a feed's posts go to: YouTube's for a channel, wherever it is listed; the feeds brief otherwise."""
-    return YOUTUBE if (feed.platform or platform_of(feed.url)) == "youtube" else FEEDS
+    """The brief a feed's posts go to: YouTube's for a channel, wherever it is listed; the RSS brief otherwise."""
+    return YOUTUBE if (feed.platform or platform_of(feed.url)) == "youtube" else RSS
 
 
 def unused(path: Path) -> Path:
@@ -80,10 +83,11 @@ class Written:
 
 
 def write_briefs(config_path: str | Path = "sources.yaml", now: datetime | None = None,
-                 kinds: tuple[str, ...] = tuple(KINDS)) -> tuple[list[Written], list[str]]:
-    """Write the feeds brief and the YouTube brief for what is new in feeds.db, and mark it as said: (what was
+                 kinds: tuple[str, ...] = tuple(KINDS), sum_up: Summarizer | None = None) -> tuple[list[Written], list[str]]:
+    """Write the RSS brief and the YouTube brief for what is new in feeds.db, and mark it as said: (what was
     written, why a kind failed). Nothing is written for a kind with nothing new (nor without any feed listed, or
-    never fetched). Each kind on its own: one that fails costs the other nothing, and is said again next time."""
+    never fetched). Each kind on its own: one that fails costs the other nothing, and is said again next time. `sum_up`
+    sums up the `recap:on` feeds (default: with the model the environment or .env names, asked only if such a feed has news)."""
     paths = feed_paths(config_path)
     feeds = read_feeds(paths)
     if not feeds or not paths.db.exists():
@@ -92,6 +96,8 @@ def write_briefs(config_path: str | Path = "sources.yaml", now: datetime | None 
     now = (now or datetime.now(timezone.utc)).astimezone(tz)
     store = FeedStore(paths.db)
     pending, rows = store.pending(), store.feed_rows()
+    sum_up = sum_up or Summarizer.from_env(Path(config_path).resolve().parent / ".env")
+    sum_up.language = sum_up.language or read_language(config_path)
     written: list[Written] = []
     failed: list[str] = []
     for kind in kinds:
@@ -99,7 +105,7 @@ def write_briefs(config_path: str | Path = "sources.yaml", now: datetime | None 
         if not mine:
             continue
         try:
-            announced = prepare(pending, mine, rows, heading=KINDS[kind][1])
+            announced = prepare(pending, mine, rows, heading=KINDS[kind][1], sum_up=sum_up)
             if announced.shown:
                 paths.digests.mkdir(parents=True, exist_ok=True)
                 out = unused(paths.digests / f"{brief_stamp(now, kind, tz)}-brief.md")
@@ -109,4 +115,5 @@ def write_briefs(config_path: str | Path = "sources.yaml", now: datetime | None 
                 store.mark(announced.announced, now.astimezone(timezone.utc))
         except Exception as exc:  # noqa: BLE001  (the other kind's brief is still written)
             failed.append(f"{kind}: {type(exc).__name__}: {str(exc)[:120]}")
+    sum_up.close()
     return written, failed

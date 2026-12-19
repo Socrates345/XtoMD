@@ -1,6 +1,7 @@
 """From a fresh fetch to the brief in one command: `xmd fetch`, `xmd digest`, `run_system.py`, `assemble_brief.py`.
 First, before the model is even asked for, the feeds of sources/rss.md and yt.md are fetched and get briefs of their
-own (the feeds brief and the YouTube brief, xmd/feeds/briefs.py): no model, and nothing of the X part can stop them.
+own (the RSS brief and the YouTube brief, xmd/feeds/briefs.py). They need no model: only a `recap:on` feed is summed
+up, if the server answers right then, and nothing of the X part can stop them.
 
     python scripts\\make_brief.py --24h                # the last 24 hours, with qwen/qwen3.5-9b
     python scripts\\make_brief.py --since-last-run     # only what is new since your last digest
@@ -42,16 +43,16 @@ import run_system  # noqa: E402
 
 try:  # the feeds need feedparser: without it (a checkout updated without `pip install -e .`) the X brief is made alone
     from xmd.feeds import briefs as feed_briefs, run as feeds  # noqa: E402
+    from xmd.feeds.recap import Summarizer  # noqa: E402
 except ImportError:
-    feeds = feed_briefs = None
+    feeds = feed_briefs = Summarizer = None
 from xmd import cli  # noqa: E402
 from xmd.core.config import load_config  # noqa: E402
 from xmd.summary.engine import (  # noqa: E402
-    API_KEY_ENV_VAR, BASE_URL_ENV_VAR, DEFAULT_BASE_URL, EXTRA_BODY_ENV_VAR, MODEL_ENV_VAR, Engine, EngineError,
-    ModelChoiceError, choose_model, list_models, on_this_machine, refusal_hint,
+    API_KEY_ENV_VAR, BASE_URL_ENV_VAR, DEFAULT_BASE_URL, DEFAULT_MODEL, EXTRA_BODY_ENV_VAR, MODEL_ENV_VAR, Engine,
+    EngineError, ModelChoiceError, choose_model, list_models, on_this_machine, refusal_hint,
 )
 
-DEFAULT_MODEL = "qwen/qwen3.5-9b"  # the setup the README describes and tests
 POLL_SECONDS = 3  # between two looks at a server that is not up yet
 WARMUP_TIMEOUT = 600  # a model that has to be loaded first is slow to answer once
 WINDOW_WORDS = {"since-run": "only what is new since your last digest", "24h": "everything from the last 24 hours"}
@@ -86,21 +87,22 @@ def wait_for_server(base_url: str, api_key: str, wait: float) -> list[str] | Non
     raise EngineError(f"{base_url} did not answer within {wait:.0f} s")
 
 
-def fetch_feeds(config_path: str, fetch: bool = True) -> None:
-    """The feeds of sources/rss.md and yt.md, fetched, then their own two briefs (feeds, YouTube: xmd/feeds/briefs.py),
-    written before the X part so that a day with no tweets, or a model that is down, still has them. Nothing here can stop the X brief: a feed that fails is a line in the output, and the X part goes on."""
+def fetch_feeds(config_path: str, fetch: bool = True, model: dict | None = None) -> None:
+    """The feeds of sources/rss.md and yt.md, fetched, then their own two briefs (RSS, YouTube: xmd/feeds/briefs.py),
+    written before the X part so that a day with no tweets, or a model that is down, still has them. `model` (base_url, model,
+    api_key, extra_body) sums up the `recap:on` feeds; a server that is down is not waited for. Nothing here can stop the X brief: a feed that fails is a line in the output, and the X part goes on."""
     if feeds is None or not feeds.listed(config_path):
         return
-    print("[feeds] the feeds and YouTube briefs")
+    print("[feeds] the RSS and YouTube briefs")
     try:
         if fetch:
             report = feeds.update(config_path)
             print(report.line())
             for failed in report.failed:
                 print(f"  {failed}")
-        written, failed = feed_briefs.write_briefs(config_path)
+        written, failed = feed_briefs.write_briefs(config_path, sum_up=Summarizer(**(model or {})))
     except Exception as exc:  # noqa: BLE001  (anything: the X brief must still be made)
-        print(f"feeds: no feeds brief this time ({type(exc).__name__}: {str(exc)[:120]})")
+        print(f"feeds: no RSS brief this time ({type(exc).__name__}: {str(exc)[:120]})")
         return
     for done in written:
         print(done.line())
@@ -148,7 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     digests = config.digest_dir
 
     local = on_this_machine(args.base_url)
-    fetch_feeds(args.config, fetch=not args.no_fetch)
+    fetch_feeds(args.config, fetch=not args.no_fetch, model={
+        "base_url": args.base_url, "model": args.model, "api_key": args.api_key, "extra_body": args.extra_body})
     print("[1/5] LM Studio" if local else "[1/5] model server")
     wanted = args.model or DEFAULT_MODEL
     try:

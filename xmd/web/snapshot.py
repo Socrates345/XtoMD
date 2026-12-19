@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..core.models import FetchReport
+from ..feeds.briefs import OLD_KINDS
 from .sources_edit import Listing
 from .status import BRIEF_KINDS, KEYS, MAX_BRIEF, BriefInfo, FeedState, Status, read_status
 
@@ -149,7 +150,7 @@ def _read_briefs(raw: dict) -> dict[str, BriefInfo]:
     if "briefs" not in raw:
         x = _brief(raw, "brief_")
         return {"x": x} if x.name else {}
-    briefs = _dict(raw["briefs"], "briefs")
+    briefs = {OLD_KINDS.get(kind, kind): brief for kind, brief in _dict(raw["briefs"], "briefs").items()}
     if any(kind not in BRIEF_KINDS for kind in briefs):
         raise SnapshotError("the VPS sent something unreadable (briefs)")
     return {kind: _brief(_dict(briefs[kind], f"briefs.{kind}"), "")

@@ -24,6 +24,7 @@ import httpx
 log = logging.getLogger("xmd")
 
 DEFAULT_BASE_URL = "http://127.0.0.1:1234/v1"  # LM Studio's local server
+DEFAULT_MODEL = "qwen/qwen3.5-9b"  # the setup the README describes and tests
 API_KEY_ENV_VAR = "XMD_LLM_API_KEY"  # the scripts' --api-key default: a key on the command line stays in shell history
 # the scripts' --base-url, --model and --extra-body defaults: a machine that isn't the laptop (a VPS, a phone) says
 # once, in its environment, which server it summarizes with (docs/remote.md)

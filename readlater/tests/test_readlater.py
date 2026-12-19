@@ -982,3 +982,12 @@ def test_the_queue_is_the_argument_else_the_setting_else_links_md(tmp_path, monk
     with pytest.raises(s.SetupError, match="Read later.md not found"):
         s.run(tmp_path / "Read later.md")  # never made: only links.md is
     assert not (tmp_path / "Read later.md").exists()
+
+
+def test_a_ticked_video_is_left_out_with_the_link_under_its_thumbnail():
+    from summarize import unticked
+
+    text = ("- [x] ![](https://i.example/1.jpg)\n  [Seen](https://v.example/1)\n  - [ ] [Nested, open](https://v.example/2)\n"
+            "- [ ] ![](https://i.example/3.jpg)\n  [To see](https://v.example/3)\n- [x] done\nA note")
+    assert unticked(text) == ("  - [ ] [Nested, open](https://v.example/2)\n- [ ] ![](https://i.example/3.jpg)\n"
+                              "  [To see](https://v.example/3)\nA note")

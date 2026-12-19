@@ -1,5 +1,5 @@
 """Fetching the feeds (make_brief.py, `xmd feeds fetch` or `xmd feeds brief`); what they hold new then goes to the
-feeds and YouTube briefs (briefs.py), never to the X brief.
+RSS and YouTube briefs (briefs.py), never to the X brief.
 
 Nothing here needs the X key, and nothing here may stop a brief: a feed that fails is reported, and the X part goes
 on.
