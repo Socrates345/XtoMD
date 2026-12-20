@@ -117,6 +117,21 @@ def test_every_video_listed_is_a_paragraph_with_its_summary_and_thumbnail(tmp_pa
     assert videos.count("\n[Video ") == 2 and "- [ ]" not in videos and "\n\n\n" not in videos
 
 
+def test_a_video_has_its_invidious_link_under_its_youtube_link(tmp_path):
+    config, store = _world(tmp_path)
+    links = ["https://www.youtube.com/watch?v=abcdefghijk", "https://www.youtube.com/shorts/-bcdefghij_",
+             "https://www.youtube.com/playlist?list=abc"]
+    store.record(Fetched(url=CHANNEL, status="ok"), Parsed(title="Example Channel", entries=[
+        Entry(key=u, url=u, title="A video", subtitle="", published=NOW - timedelta(hours=1)) for u in links]), NOW)
+    _news(store, BLOG, "A post")
+    by_kind = {w.kind: w.brief.read_text(encoding="utf-8") for w in write_briefs(config, NOW)[0]}
+    videos = by_kind["youtube"]
+    for link, video in zip(links, ("abcdefghijk", "-bcdefghij_")):
+        assert f"]({link}) — Example Channel\n[Invidious](https://redirect.invidious.io/watch?v={video})\n" in videos
+    assert videos.count("[Invidious]") == 2  # none for a link that is no video
+    assert "invidious" not in by_kind["rss"].lower()
+
+
 def test_the_web_page_keeps_a_thumbnail_in_its_videos_item():
     from xmd.web.brief_view import render
 
@@ -136,7 +151,7 @@ def test_videos_stay_apart_from_their_groups_name(tmp_path):
     config, store = _world(tmp_path, yt=f"## Talks\n{CHANNEL}\n")
     _videos(store, ("One", "", 1), ("Two", "", 1))
     block = _youtube_brief(config).split("## 📺 New to watch — 2\n\n")[1]
-    assert [part.split("\n")[-1].split("]")[0] for part in block.strip().split("\n\n")] == ["**talks**", "[One", "[Two"]
+    assert [part.split("\n")[k > 0].split("]")[0] for k, part in enumerate(block.strip().split("\n\n"))] == ["**talks**", "[One", "[Two"]
 
 
 def _videos(store, *videos, channel="Example Channel"):
@@ -160,7 +175,7 @@ def test_shorts_come_after_every_groups_videos(tmp_path):
             for i in ids]), NOW)
     videos, shorts = _youtube_brief(config).split("\n\n### 🎬 Shorts — 2\n\n")
     assert "New to watch — 4" in videos and "[bbb]" in videos and "[ccc]" in videos and "/shorts/" not in videos
-    assert shorts.index("[aaa]") < shorts.index("[ddd]") and "watch?v=" not in shorts and shorts.count("![|400]") == 2
+    assert shorts.index("[aaa]") < shorts.index("[ddd]") and "youtube.com/watch?v=" not in shorts and shorts.count("![|400]") == 2
 
 
 def test_a_channel_posting_many_videos_a_day_has_three_thumbnails_and_the_rest_as_links(tmp_path):
@@ -169,7 +184,9 @@ def test_a_channel_posting_many_videos_a_day_has_three_thumbnails_and_the_rest_a
     videos = _youtube_brief(config)
     assert videos.count("mqdefault.jpg") == 4  # three of today's, and yesterday's own
     assert "\n\n**Example Channel** · 2 more that day\n[Clip 3](https://www.youtube.com/watch?v=video000003)" \
-           " · [Clip 4](https://www.youtube.com/watch?v=video000004)\n" in videos
+           " · [Clip 4](https://www.youtube.com/watch?v=video000004)\n" \
+           "Invidious: [1](https://redirect.invidious.io/watch?v=video000003)" \
+           " · [2](https://redirect.invidious.io/watch?v=video000004)\n" in videos
     assert "## 📺 New to watch — 6" in videos
 
 
@@ -183,6 +200,7 @@ def test_an_albums_art_tracks_are_one_item_with_one_cover(tmp_path):
     assert "\n\n![|400](https://i.ytimg.com/vi/video000000/mqdefault.jpg)\n" \
            "💿 **Night Drive** — Example Artist - Topic · 4 tracks\n" \
            "[Intro](https://www.youtube.com/watch?v=video000000) · [Night Drive](" in videos
+    assert videos.count("https://redirect.invidious.io/watch?v=") == 4  # one per track
 
 
 def test_an_album_told_by_its_titles_needs_a_music_word(tmp_path):

@@ -17,6 +17,10 @@ Obsidian's way to give a picture's width):
 
     ![|400](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
     [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel · What it is about…
+    [Invidious](https://redirect.invidious.io/watch?v=abcdefghijk)
+
+The Invidious link is the same video by its id, on the project's own page that lets the reader pick an instance
+(INVIDIOUS). Nothing is asked of it until the link is opened.
 
 A channel that posts more than THUMBNAILS_A_DAY videos in a day has only that many with their thumbnail; the rest of
 that day are links in one more paragraph. A day's videos that are tracks of one album (YouTube's own "Provided to YouTube
@@ -25,9 +29,11 @@ by" art tracks, or titles sharing the album's name and a music word) are one par
     ![|400](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
     💿 **An Album** — Example Artist · 12 tracks
     [First song](https://www.youtube.com/watch?v=abcdefghijk) · [Second song](https://www.youtube.com/watch?v=…)
+    Invidious: [1](https://redirect.invidious.io/watch?v=abcdefghijk) · [2](…)
 
     **Example Channel** · 4 more that day
     [Fourth video](https://www.youtube.com/watch?v=…) · [Fifth video](https://www.youtube.com/watch?v=…)
+    Invidious: [1](…) · [2](…)
 
 YouTube Shorts (told by their link, youtube.com/shorts/…) come last, after every group's videos, under
 `### 🎬 Shorts — N`.
@@ -65,6 +71,7 @@ SHORTS = "### 🎬 Shorts"  # the YouTube brief's last part
 THUMBNAIL_WIDTH = 400  # pixels a thumbnail is shown at in Obsidian (the picture itself is 320 wide)
 THUMBNAILS_A_DAY = 3  # videos of one channel shown with their picture per day; the rest of the day: links on one line
 RECAP_TITLE = 120  # characters of a title in a `recap:on` feed's list
+INVIDIOUS = "https://redirect.invidious.io"  # where a video's second link goes; an instance's address works too
 ALBUM_TRACKS = 3  # one channel's videos of a day that make an album, at least
 _VIDEO = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/)|youtu\.be/)"
                     r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
@@ -106,6 +113,12 @@ def _thumbnail(link: str) -> str:
     return f"![|{THUMBNAIL_WIDTH}](https://i.ytimg.com/vi/{m.group(1)}/mqdefault.jpg)" if m else ""
 
 
+def _invidious(row) -> str:
+    """The video's address on Invidious, made from its YouTube id alone, "" if its link is no YouTube video."""
+    m = _VIDEO.match(_link(row) or "")
+    return f"{INVIDIOUS}/watch?v={m.group(1)}" if m else ""
+
+
 def _title(text: str, limit: int = 200) -> str:
     return WITHHELD if blocked(text) else _inline(text, limit) or "untitled"
 
@@ -125,10 +138,12 @@ def _head(row, limit: int = 200, title: str | None = None) -> str:
     return f"[{words}]({md_target(link)})" if link else f"{words} (link withheld)"
 
 
-def _links_item(first: str, heads: list[str]) -> str:
-    """A paragraph whose first line is `first` and whose posts are links on the line under it; withheld if any part
-    of it would trip the gate."""
+def _links_item(first: str, heads: list[str], rows: list) -> str:
+    """A paragraph whose first line is `first` and whose videos (`rows`) are links on the line under it (`heads`), then
+    their Invidious links, numbered in the same order; withheld if any part of it would trip the gate."""
     line = f"{first}\n{' · '.join(heads)}"
+    if copies := [f"[{n}]({url})" for n, row in enumerate(rows, 1) if (url := _invidious(row))]:
+        line += f"\nInvidious: {' · '.join(copies)}"
     return f"{first}\n{WITHHELD}" if blocked(line) else line
 
 
@@ -225,10 +240,12 @@ def _album(rows: list, channel: str) -> tuple[str, list, list[str]]:
 
 
 def _video(row, source: str) -> str:
-    """One video: a paragraph, its thumbnail first and its text under it."""
+    """One video: a paragraph, its thumbnail first, its text under it, then its Invidious link."""
     link = _link(row)
     subtitle = _subtitle(row["subtitle"])
     text = f"{_head(row)} — {source}" + (f" · {subtitle}" if subtitle else "")
+    if copy := _invidious(row):
+        text += f"\n[Invidious]({copy})"
     if blocked(text):  # a last look, in case escaping ever produced a pattern
         return f"{WITHHELD} — {source}"
     picture = _thumbnail(link) if link else ""
@@ -250,12 +267,13 @@ def _channel_items(rows: list, source: str, channel: str) -> list[str]:
             link = _link(album_rows[0])
             cover = _thumbnail(link) if link else ""
             heads = [_head(row, 120, track) for row, track in zip(album_rows, tracks)]
-            item = _links_item(first, heads)
+            item = _links_item(first, heads, album_rows)
             items.append(f"{cover}\n{item}" if cover and WITHHELD not in item else item)
         rest = [row for row in day_rows if row not in album_rows]
         items += [_video(row, source) for row in rest[:THUMBNAILS_A_DAY]]
         if more := rest[THUMBNAILS_A_DAY:]:
-            items.append(_links_item(f"**{source}** · {len(more)} more that day", [_head(row, 120) for row in more]))
+            items.append(_links_item(f"**{source}** · {len(more)} more that day", [_head(row, 120) for row in more],
+                                     more))
     return items
 
 
