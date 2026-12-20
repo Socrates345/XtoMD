@@ -12,20 +12,25 @@ Block, one task per post, grouped as rss.md groups them (priority feeds first in
     - [ ] [Why rates stay high](https://example.substack.com/p/why-rates) — Example Econ · The Fed's next move…
     - [ ] [Release 2.0](https://blog.example.org/release-2) — Example Blog
 
-A YouTube channel's video has its thumbnail above its text:
+A YouTube channel's video is no task but a paragraph, a blank line around it, its thumbnail above its text (`|400` is
+Obsidian's way to give a picture's width):
 
-    - [ ] ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
-      [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel · What it is about…
+    ![|400](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
+    [A video](https://www.youtube.com/watch?v=abcdefghijk) — Example Channel · What it is about…
 
 A channel that posts more than THUMBNAILS_A_DAY videos in a day has only that many with their thumbnail; the rest of
-that day are links on one more task. A day's videos that are tracks of one album (YouTube's own "Provided to YouTube
-by" art tracks, or titles sharing the album's name and a music word) are one task: the album, one cover, its tracks:
+that day are links in one more paragraph. A day's videos that are tracks of one album (YouTube's own "Provided to YouTube
+by" art tracks, or titles sharing the album's name and a music word) are one paragraph: the album, one cover, its tracks:
 
-    - [ ] ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
-      💿 **An Album** — Example Artist · 12 tracks
-      [First song](https://www.youtube.com/watch?v=abcdefghijk) · [Second song](https://www.youtube.com/watch?v=…)
-    - [ ] **Example Channel** · 4 more that day
-      [Fourth video](https://www.youtube.com/watch?v=…) · [Fifth video](https://www.youtube.com/watch?v=…)
+    ![|400](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)
+    💿 **An Album** — Example Artist · 12 tracks
+    [First song](https://www.youtube.com/watch?v=abcdefghijk) · [Second song](https://www.youtube.com/watch?v=…)
+
+    **Example Channel** · 4 more that day
+    [Fourth video](https://www.youtube.com/watch?v=…) · [Fifth video](https://www.youtube.com/watch?v=…)
+
+YouTube Shorts (told by their link, youtube.com/shorts/…) come last, after every group's videos, under
+`### 🎬 Shorts — N`.
 
 A feed or group marked `readlater:off` has its posts listed without a box. One marked
 `recap:on` (a feed's own line in rss.md) is summed up by the model (recap.py): a few items, each linking the posts it
@@ -56,11 +61,15 @@ from .recap import Recap
 HEADING = "## 📰 New to read"  # the RSS brief's block (deploy/brief.sh counts its posts from it)
 IN_BLOCK = 300  # posts one brief may list; the rest are not marked as said, so the next brief has them
 WITHHELD = "title withheld (blocked pattern)"
+SHORTS = "### 🎬 Shorts"  # the YouTube brief's last part
+THUMBNAIL_WIDTH = 400  # pixels a thumbnail is shown at in Obsidian (the picture itself is 320 wide)
 THUMBNAILS_A_DAY = 3  # videos of one channel shown with their picture per day; the rest of the day: links on one line
 RECAP_TITLE = 120  # characters of a title in a `recap:on` feed's list
 ALBUM_TRACKS = 3  # one channel's videos of a day that make an album, at least
 _VIDEO = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/)|youtu\.be/)"
                     r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
+
+_SHORT = re.compile(r"https?://(?:(?:www|m)\.)?youtube\.com/shorts/", re.I)
 
 
 @dataclass
@@ -91,10 +100,10 @@ def _source(feed: Feed, feed_title: str, feed_url: str) -> str:
 
 
 def _thumbnail(link: str) -> str:
-    """The picture of the video at `link`, "" if it is no YouTube video. Made from the video's id alone, never taken
+    """The picture of the video at `link`, as markdown, "" if it is no YouTube video. Made from the video's id alone, never taken
     from the feed, so it can only be YouTube's own; mqdefault (320x180) is the size every video has without bars."""
     m = _VIDEO.match(link)
-    return f"https://i.ytimg.com/vi/{m.group(1)}/mqdefault.jpg" if m else ""
+    return f"![|{THUMBNAIL_WIDTH}](https://i.ytimg.com/vi/{m.group(1)}/mqdefault.jpg)" if m else ""
 
 
 def _title(text: str, limit: int = 200) -> str:
@@ -117,10 +126,10 @@ def _head(row, limit: int = 200, title: str | None = None) -> str:
 
 
 def _links_item(first: str, heads: list[str]) -> str:
-    """An item whose first line is `first` and whose posts are links on the line under it; withheld if any part of
-    it would trip the gate."""
-    line = f"{first}\n  {' · '.join(heads)}"
-    return f"{first}\n  {WITHHELD}" if blocked(line) else line
+    """A paragraph whose first line is `first` and whose posts are links on the line under it; withheld if any part
+    of it would trip the gate."""
+    line = f"{first}\n{' · '.join(heads)}"
+    return f"{first}\n{WITHHELD}" if blocked(line) else line
 
 
 def _recap_lines(rows: list, source: str, sum_up: Callable[[str, list[tuple[str, str]]], Recap] | None) -> list[str]:
@@ -215,24 +224,24 @@ def _album(rows: list, channel: str) -> tuple[str, list, list[str]]:
     return (name, rows, tracks) if name and musical else ("", [], [])
 
 
-def _video_line(row, box: str, source: str) -> str:
-    """One video: a task, its thumbnail first and its text under it."""
+def _video(row, source: str) -> str:
+    """One video: a paragraph, its thumbnail first and its text under it."""
     link = _link(row)
     subtitle = _subtitle(row["subtitle"])
     text = f"{_head(row)} — {source}" + (f" · {subtitle}" if subtitle else "")
     if blocked(text):  # a last look, in case escaping ever produced a pattern
-        return f"- {box}{WITHHELD} — {source}"
+        return f"{WITHHELD} — {source}"
     picture = _thumbnail(link) if link else ""
-    return f"- {box}![]({picture})\n  {text}" if picture else f"- {box}{text}"
+    return f"{picture}\n{text}" if picture else text
 
 
-def _channel_lines(rows: list, feed: Feed, box: str, source: str, channel: str) -> list[str]:
-    """A channel's videos, a day at a time: an album as one item, then THUMBNAILS_A_DAY videos with their picture,
-    then the rest of that day as links on one item."""
+def _channel_items(rows: list, source: str, channel: str) -> list[str]:
+    """A channel's videos as paragraphs, a day at a time: an album as one, then THUMBNAILS_A_DAY videos with their
+    picture, then the rest of that day as links in one."""
     days: dict[str, list] = {}
     for row in rows:
         days.setdefault(_day(row), []).append(row)
-    lines: list[str] = []
+    items: list[str] = []
     for day_rows in days.values():
         name, album_rows, tracks = _album(day_rows, channel)
         if album_rows:
@@ -242,13 +251,21 @@ def _channel_lines(rows: list, feed: Feed, box: str, source: str, channel: str) 
             cover = _thumbnail(link) if link else ""
             heads = [_head(row, 120, track) for row, track in zip(album_rows, tracks)]
             item = _links_item(first, heads)
-            lines.append(f"- {box}![]({cover})\n  {item}" if cover and WITHHELD not in item else f"- {box}{item}")
+            items.append(f"{cover}\n{item}" if cover and WITHHELD not in item else item)
         rest = [row for row in day_rows if row not in album_rows]
-        lines += [_video_line(row, box, source) for row in rest[:THUMBNAILS_A_DAY]]
+        items += [_video(row, source) for row in rest[:THUMBNAILS_A_DAY]]
         if more := rest[THUMBNAILS_A_DAY:]:
-            lines.append(_links_item(f"- {box}**{source}** · {len(more)} more that day",
-                                     [_head(row, 120) for row in more]))
-    return lines
+            items.append(_links_item(f"**{source}** · {len(more)} more that day", [_head(row, 120) for row in more]))
+    return items
+
+
+def _single_blanks(lines: list[str]) -> list[str]:
+    """`lines` without blank ones at either end or two in a row."""
+    kept: list[str] = []
+    for line in lines:
+        if line or (kept and kept[-1]):
+            kept.append(line)
+    return kept[:-1] if kept and not kept[-1] else kept
 
 
 def _problems(feeds: list[Feed], rows: dict) -> list[str]:
@@ -301,6 +318,8 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, heading: str = HE
         picked.setdefault(feed.url, []).append(row)
 
     lines: list[str] = []
+    shorts: list[str] = []  # every group's, for the end
+    shorts_shown = 0
     waiting: set[int] = set()  # past IN_BLOCK: left to the next brief
     for group in groups:
         in_group = [f for f in feeds if f.group == group and f.url in picked]
@@ -318,7 +337,12 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, heading: str = HE
                 group_lines += _recap_lines(rows, source, sum_up)
             elif (feed.platform or platform_of(feed.url)) == "youtube":
                 channel = feed.name or rows[0]["feed_title"] or _handle(feed)
-                group_lines += _channel_lines(rows, feed, box, source, channel)
+                short = [row for row in rows if _SHORT.match(row["url"] or "")]
+                for item in _channel_items([row for row in rows if row not in short], source, channel):
+                    group_lines += ["", item, ""]
+                for item in _channel_items(short, source, channel):
+                    shorts += [item, ""]
+                shorts_shown += len(short)
             else:
                 for row in rows:  # one item: one post
                     subtitle = _subtitle(row["subtitle"])
@@ -330,9 +354,12 @@ def prepare(pending: list, feeds: list[Feed], feed_rows: dict, heading: str = HE
             if group:
                 lines.append(f"**{_inline(group, 80)}**")
             lines += group_lines
+    if shorts:
+        lines += ["", f"{SHORTS} — {shorts_shown}", "", *shorts]
     if waiting:
         lines.append(f"- … and {len(waiting)} more, in the next brief")
         out.announced = [i for i in out.announced if i not in waiting]
+    lines = _single_blanks(lines)
     problems = _problems(feeds, feed_rows)
     if out.shown or problems:
         out.block = [f"{heading} — {out.shown}" if out.shown else f"{heading} — nothing new", ""] + lines

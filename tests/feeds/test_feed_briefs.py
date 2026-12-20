@@ -50,7 +50,7 @@ def test_posts_and_videos_get_a_brief_each_and_no_other_file(tmp_path):
     assert videos.splitlines()[:5] == ["# YouTube brief — 2026-12-17", "", "**1 new from 1 channel**", "",
                                        "## 📺 New to watch — 1"]
     assert "A video" not in feeds and "Why rates stay high" not in videos
-    assert feeds.count("\n- [ ] [") == 2 and "\n- [ ] [A video](" in videos
+    assert feeds.count("\n- [ ] [") == 2 and "\n\n[A video](" in videos and "- [ ]" not in videos
     assert len(list((tmp_path / "digests").rglob("*"))) == 2  # the two briefs, nothing beside them
     assert not blocked(feeds + videos)
     assert store.pending() == [] and write_briefs(config, NOW) == ([], [])
@@ -101,7 +101,7 @@ def test_a_files_kind_is_read_from_its_name():
     assert kind_of("2026-12-17-6pm-youtube-brief-3.md") == "youtube"
 
 
-def test_every_video_listed_has_its_box_summary_and_thumbnail(tmp_path):
+def test_every_video_listed_is_a_paragraph_with_its_summary_and_thumbnail(tmp_path):
     config, store = _world(tmp_path)
     links = ["https://www.youtube.com/watch?v=abcdefghijk", "https://www.youtube.com/shorts/-bcdefghij_"]
     store.record(Fetched(url=CHANNEL, status="ok"), Parsed(title="Example Channel", entries=[
@@ -111,10 +111,10 @@ def test_every_video_listed_has_its_box_summary_and_thumbnail(tmp_path):
     by_kind = {w.kind: w for w in write_briefs(config, NOW)[0]}
     videos = by_kind["youtube"].brief.read_text(encoding="utf-8")
     for link, video in zip(links, ("abcdefghijk", "-bcdefghij_")):
-        assert f"- [ ] ![](https://i.ytimg.com/vi/{video}/mqdefault.jpg)\n  [Video " in videos
+        assert f"\n\n![|400](https://i.ytimg.com/vi/{video}/mqdefault.jpg)\n[Video " in videos
         assert f"]({link}) — Example Channel · What it is about\n" in videos
     assert "![" not in by_kind["rss"].brief.read_text(encoding="utf-8")
-    assert videos.count("\n  [Video ") == 2
+    assert videos.count("\n[Video ") == 2 and "- [ ]" not in videos and "\n\n\n" not in videos
 
 
 def test_the_web_page_keeps_a_thumbnail_in_its_videos_item():
@@ -123,6 +123,20 @@ def test_the_web_page_keeps_a_thumbnail_in_its_videos_item():
     html = render("- [ ] [A](https://a.example/1)\n  ![](https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg)\n- B")
     assert html.count("<ul>") == 1 and html.count("<li>") == 2 and 'class="pic"' in html and "<img" not in html
     assert '<li>☐ <a href="https://a.example/1"' in html
+
+
+def test_the_web_page_does_not_show_a_thumbnails_width():
+    from xmd.web.brief_view import render
+
+    html = render("![|400](https://i.example/1.jpg)\n[A](https://a.example/1)\n\n![A cat|400](https://i.example/2.jpg)")
+    assert html.count("<p>") == 2 and "400" not in html and ">picture</a>" in html and ">picture: A cat</a>" in html
+
+
+def test_videos_stay_apart_from_their_groups_name(tmp_path):
+    config, store = _world(tmp_path, yt=f"## Talks\n{CHANNEL}\n")
+    _videos(store, ("One", "", 1), ("Two", "", 1))
+    block = _youtube_brief(config).split("## 📺 New to watch — 2\n\n")[1]
+    assert [part.split("\n")[-1].split("]")[0] for part in block.strip().split("\n\n")] == ["**talks**", "[One", "[Two"]
 
 
 def _videos(store, *videos, channel="Example Channel"):
@@ -136,12 +150,25 @@ def _youtube_brief(config):
     return {w.kind: w for w in write_briefs(config, NOW)[0]}["youtube"].brief.read_text(encoding="utf-8")
 
 
+def test_shorts_come_after_every_groups_videos(tmp_path):
+    other = "https://www.youtube.com/@another_channel"
+    config, store = _world(tmp_path, yt=f"## Talks\n{CHANNEL}\n## Music\n{other}\n")
+    for feed, name, ids in ((CHANNEL, "First", ("shorts/aaaaaaaaaaa", "watch?v=bbbbbbbbbbb")),
+                            (other, "Second", ("watch?v=ccccccccccc", "shorts/ddddddddddd"))):
+        store.record(Fetched(url=feed, status="ok"), Parsed(title=name, entries=[
+            Entry(key=i, url=f"https://www.youtube.com/{i}", title=i[-3:], published=NOW - timedelta(hours=1))
+            for i in ids]), NOW)
+    videos, shorts = _youtube_brief(config).split("\n\n### 🎬 Shorts — 2\n\n")
+    assert "New to watch — 4" in videos and "[bbb]" in videos and "[ccc]" in videos and "/shorts/" not in videos
+    assert shorts.index("[aaa]") < shorts.index("[ddd]") and "watch?v=" not in shorts and shorts.count("![|400]") == 2
+
+
 def test_a_channel_posting_many_videos_a_day_has_three_thumbnails_and_the_rest_as_links(tmp_path):
     config, store = _world(tmp_path)
     _videos(store, *[(f"Clip {k}", "about it", 1) for k in range(5)], ("Yesterday's", "", 20))
     videos = _youtube_brief(config)
     assert videos.count("mqdefault.jpg") == 4  # three of today's, and yesterday's own
-    assert "\n- [ ] **Example Channel** · 2 more that day\n  [Clip 3](https://www.youtube.com/watch?v=video000003)" \
+    assert "\n\n**Example Channel** · 2 more that day\n[Clip 3](https://www.youtube.com/watch?v=video000003)" \
            " · [Clip 4](https://www.youtube.com/watch?v=video000004)\n" in videos
     assert "## 📺 New to watch — 6" in videos
 
@@ -153,9 +180,9 @@ def test_an_albums_art_tracks_are_one_item_with_one_cover(tmp_path):
             channel="Example Artist - Topic")
     videos = _youtube_brief(config)
     assert videos.count("mqdefault.jpg") == 1
-    assert "- [ ] ![](https://i.ytimg.com/vi/video000000/mqdefault.jpg)\n" \
-           "  💿 **Night Drive** — Example Artist - Topic · 4 tracks\n" \
-           "  [Intro](https://www.youtube.com/watch?v=video000000) · [Night Drive](" in videos
+    assert "\n\n![|400](https://i.ytimg.com/vi/video000000/mqdefault.jpg)\n" \
+           "💿 **Night Drive** — Example Artist - Topic · 4 tracks\n" \
+           "[Intro](https://www.youtube.com/watch?v=video000000) · [Night Drive](" in videos
 
 
 def test_an_album_told_by_its_titles_needs_a_music_word(tmp_path):

@@ -20,6 +20,7 @@ _NUMBERED = re.compile(r"\s*\d+[.)]\s+(.*)")
 _RULE = re.compile(r"\s*(?:-{3,}|\*{3,}|_{3,})\s*")
 _IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\)")
 _LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\)")
+_SIZE = re.compile(r"\|\d+(?:x\d+)?$")  # the width Obsidian shows a picture at, after its text
 _CODE = re.compile(r"`([^`]+)`")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _ITALIC = re.compile(r"(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])")
@@ -43,7 +44,8 @@ def _inline(text: str) -> str:
 
     def image(m: re.Match) -> str:
         href = _href(m.group(2))
-        label = f"picture{': ' + m.group(1) if m.group(1) else ''}"
+        alt = _SIZE.sub("", m.group(1))
+        label = f"picture{': ' + alt if alt else ''}"
         return f'<a class="pic" href="{href}" rel="noreferrer">{label}</a>' if href else label
 
     def link(m: re.Match) -> str:
